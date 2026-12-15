@@ -24,3 +24,16 @@ export function validateBody(schemaOrFactory) {
     next();
   };
 }
+
+/**
+ * Validates req.query. Express 5's req.query is read-only, so the parsed,
+ * defaulted result is stored on req.validatedQuery for the handler.
+ */
+export function validateQuery(schema) {
+  return (req, res, next) => {
+    const result = schema.safeParse(req.query ?? {});
+    if (!result.success) return next(AppError.validation(zodIssuesToFields(result.error.issues)));
+    req.validatedQuery = result.data;
+    next();
+  };
+}

@@ -7,6 +7,7 @@ import morgan from 'morgan';
 import healthRoutes from './routes/health.routes.js';
 import referenceRoutes from './routes/reference.routes.js';
 import { createAuthRouter } from './routes/auth.routes.js';
+import { createListingRouter } from './routes/listing.routes.js';
 import { createRequireAuth } from './middleware/auth.js';
 import { createOriginCheck } from './middleware/originCheck.js';
 import { AUTH_RATE_LIMIT } from './middleware/rateLimit.js';
@@ -46,6 +47,7 @@ export function createApp(config, { authRateLimit = AUTH_RATE_LIMIT } = {}) {
   app.use('/api/health', healthRoutes);
   app.use('/api/reference', referenceRoutes);
   app.use('/api/auth', createAuthRouter(config, { requireAuth, authRateLimit }));
+  app.use('/api/listings', createListingRouter({ requireAuth }));
 
   app.use('/api', notFoundHandler);
   app.use(createErrorHandler(config));

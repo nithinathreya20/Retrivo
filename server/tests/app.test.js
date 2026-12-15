@@ -62,4 +62,22 @@ describe('error handling', () => {
     expect(res.status).toBe(413);
     expect(res.body.error.code).toBe('PAYLOAD_TOO_LARGE');
   });
+  it('returns 415, not 500, for a body in an unsupported charset (IM-1)', async () => {
+    const res = await request(app)
+      .post('/api/health')
+      .set('Content-Type', 'application/json; charset=latin1')
+      .send('{"a":1}');
+    expect(res.status).toBe(415);
+    expect(res.body.error.code).toBe('UNSUPPORTED_MEDIA_TYPE');
+  });
+
+  it('returns 415 for an unsupported content encoding', async () => {
+    const res = await request(app)
+      .post('/api/health')
+      .set('Content-Type', 'application/json')
+      .set('Content-Encoding', 'nope')
+      .send('{"a":1}');
+    expect(res.status).toBe(415);
+    expect(res.body.error.code).toBe('UNSUPPORTED_MEDIA_TYPE');
+  });
 });

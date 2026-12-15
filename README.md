@@ -2,7 +2,7 @@
 
 A privacy-first campus lost-and-found platform. Students report lost and found items, and owners claim found items by describing details only the real owner would know. The finder checks those details against private information they recorded and approves or rejects the claim.
 
-> **Status:** in development. Phase 0 (scaffold) and Phase 1 (authentication and reference data) are implemented. Listings, claims, activity and admin moderation are **not implemented yet**. See [docs/PRD.md](docs/PRD.md) for the planned scope.
+> **Status:** in development. Phase 0 (scaffold), Phase 1 (authentication and reference data) and Phase 2 (listings: report, browse, search, detail, edit, close, recover) are implemented, plus search and discovery improvements (date range, debounced search, measured indexes). Claims, activity feeds and admin moderation are **not implemented yet**. See [docs/PROGRESS.md](docs/PROGRESS.md) for the checklist and [docs/PRD.md](docs/PRD.md) for the planned scope.
 
 ## Documentation
 
@@ -11,6 +11,8 @@ A privacy-first campus lost-and-found platform. Students report lost and found i
 - [Known limitations](docs/KNOWN_LIMITATIONS.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [API documentation](docs/API_DOCUMENTATION.md)
+- [Database](docs/DATABASE.md)
+- [Progress checklist](docs/PROGRESS.md)
 
 ## Tech stack
 
@@ -24,7 +26,7 @@ server/   Express API, layered: routes -> controllers -> services -> models
   src/
     config/       environment validation (Zod), reference data
     controllers/  HTTP in/out only
-    db/           MongoDB connection and replica-set check
+    db/           MongoDB connection, replica-set check, transactions
     middleware/   auth, validation, origin check, rate limits, errors
     models/       Mongoose schemas
     routes/       route modules
@@ -110,6 +112,7 @@ The server checks its environment on startup and exits with a list of problems i
 | `npm test`                            | Runs the server tests, then the client tests                     |
 | `npm run test:server` / `test:client` | Runs one suite                                                   |
 | `npm run seed:admin -w server`        | Creates the admin account (see above)                            |
+| `npm run db:explain -w server`        | Shows how MongoDB runs Browse queries (throwaway in-memory DB)   |
 | `npm run lint`                        | ESLint across client and server                                  |
 | `npm run format` / `format:check`     | Prettier                                                         |
 | `npm run build`                       | Production build of the client                                   |

@@ -16,16 +16,34 @@ export const users = {
   admin: { id: 'a1', name: 'Ada Admin', email: 'admin@example.edu', role: 'ADMIN' },
 };
 
+export const CATEGORIES = ['Electronics', 'Keys', 'Bags', 'Water Bottles', 'Other'];
+
+export function listingPage(items = [], { page = 1, limit = 12, total = items.length } = {}) {
+  return { data: { items, page, limit, total, totalPages: Math.ceil(total / limit) } };
+}
+
 /**
- * Stubs fetch with a map of "METHOD /path" -> handler(request body) returning
- * a Response, or a Promise for one. Unknown calls fail the test loudly.
+ * Responses every page may need. Tests override them by passing the same key.
+ * "GET /api/listings" also answers browse requests with any query string.
+ */
+const DEFAULT_HANDLERS = {
+  'GET /api/reference': () =>
+    jsonResponse(200, { data: { categories: CATEGORIES, locationSuggestions: [] } }),
+  'GET /api/listings': () => jsonResponse(200, listingPage()),
+};
+
+/**
+ * Stubs fetch with a map of "METHOD /path" -> handler(request body, url)
+ * returning a Response, or a Promise for one. A key without a query string
+ * also matches requests with one. Unknown calls fail the test loudly.
  */
 export function mockApi(handlers) {
+  const all = { ...DEFAULT_HANDLERS, ...handlers };
   const fetchMock = vi.fn(async (url, init = {}) => {
     const key = `${init.method ?? 'GET'} ${url}`;
-    const handler = handlers[key];
+    const handler = all[key] ?? all[key.split('?')[0]];
     if (!handler) throw new Error(`Unexpected request: ${key}`);
-    return handler(init.body ? JSON.parse(init.body) : undefined);
+    return handler(init.body ? JSON.parse(init.body) : undefined, url);
   });
   vi.stubGlobal('fetch', fetchMock);
   return fetchMock;

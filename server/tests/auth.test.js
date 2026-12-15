@@ -238,7 +238,9 @@ describe('POST /api/auth/login', () => {
   });
 });
 
-describe('auth rate limiting (NFR-S7, US-02 AC4)', () => {
+// These run many real bcrypt operations (cost 12), which can exceed the default
+// 5 s timeout on a loaded machine.
+describe('auth rate limiting (NFR-S7, US-02 AC4)', { timeout: 30_000 }, () => {
   it('returns 429 RATE_LIMITED after 10 failed logins in 15 minutes', async () => {
     const limitedApp = createApp(config); // default limits
     const attempt = () =>

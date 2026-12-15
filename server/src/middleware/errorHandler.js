@@ -34,6 +34,23 @@ export function createErrorHandler({ isProduction }) {
         .json({ error: { code: 'PAYLOAD_TOO_LARGE', message: 'Request body is too large' } });
     }
 
+    // Other client errors from Express and its body parser (e.g. 415 for an
+    // unsupported charset or content encoding). `expose` marks the message as
+    // safe to show; without this they would surface as 500s (IM-1).
+    if (
+      err.expose === true &&
+      Number.isInteger(err.status) &&
+      err.status >= 400 &&
+      err.status < 500
+    ) {
+      return res.status(err.status).json({
+        error: {
+          code: err.status === 415 ? 'UNSUPPORTED_MEDIA_TYPE' : 'BAD_REQUEST',
+          message: err.message || 'Bad request',
+        },
+      });
+    }
+
     console.error(err);
     return res.status(500).json({
       error: {

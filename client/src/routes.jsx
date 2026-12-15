@@ -5,6 +5,10 @@ import LoginPage from './pages/LoginPage.jsx';
 import RegisterPage from './pages/RegisterPage.jsx';
 import BrowsePage from './pages/BrowsePage.jsx';
 import AdminPage from './pages/AdminPage.jsx';
+import ListingDetailPage from './pages/ListingDetailPage.jsx';
+import ReportListingPage from './pages/ReportListingPage.jsx';
+import EditListingPage from './pages/EditListingPage.jsx';
+import MyListingsPage from './pages/MyListingsPage.jsx';
 import NotFoundPage from './pages/NotFoundPage.jsx';
 
 // Routes from docs/USER_FLOWS.md §1, added phase by phase. Exported separately
@@ -23,7 +27,20 @@ export const routes = [
       },
       {
         element: <RequireAuth />,
-        children: [{ path: '/browse', element: <BrowsePage /> }],
+        children: [
+          { path: '/browse', element: <BrowsePage /> },
+          { path: '/listings/:id', element: <ListingDetailPage /> },
+          // Ownership is checked by the server; the page shows 404 for non-creators.
+          { path: '/listings/:id/edit', element: <EditListingPage /> },
+        ],
+      },
+      {
+        // Admins moderate and don't report items (R-2).
+        element: <RequireAuth roles={['USER']} />,
+        children: [
+          { path: '/listings/new', element: <ReportListingPage /> },
+          { path: '/me/listings', element: <MyListingsPage /> },
+        ],
       },
       {
         element: <RequireAuth roles={['ADMIN']} />,

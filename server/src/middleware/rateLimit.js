@@ -6,12 +6,23 @@ import { AppError } from '../utils/AppError.js';
  * the standard { error: { code: 'RATE_LIMITED' } } shape. One store per call:
  * each app instance (and each test) gets independent counters.
  */
-export function createRateLimiter({ limit, windowMs, message, skipSuccessfulRequests = false }) {
+export function createRateLimiter({
+  limit,
+  windowMs,
+  message,
+  skipSuccessfulRequests = false,
+  skipFailedRequests = false,
+  keyGenerator,
+}) {
   return rateLimit({
     windowMs,
     limit,
     // When true, responses with status < 400 are not counted.
     skipSuccessfulRequests,
+    // When true, responses with status >= 400 are not counted.
+    skipFailedRequests,
+    // Default key is the client IP; per-user limiters pass their own.
+    ...(keyGenerator && { keyGenerator }),
     standardHeaders: 'draft-8',
     legacyHeaders: false,
     handler: (req, res, next) => next(new AppError(429, 'RATE_LIMITED', message)),
@@ -31,4 +42,15 @@ const FIFTEEN_MINUTES = 15 * 60 * 1000;
 export const AUTH_RATE_LIMIT = Object.freeze({
   login: Object.freeze({ limit: 10, windowMs: FIFTEEN_MINUTES, skipSuccessfulRequests: true }),
   register: Object.freeze({ limit: 10, windowMs: FIFTEEN_MINUTES }),
+});
+
+/**
+ * IM-5: at most 20 listings created per user per hour, so one account can't
+ * flood Browse. Keyed by user id (the route runs after requireAuth), and only
+ * successful creations count: fixing validation errors never uses it up.
+ */
+export const LISTING_CREATE_RATE_LIMIT = Object.freeze({
+  limit: 20,
+  windowMs: 60 * 60 * 1000,
+  skipFailedRequests: true,
 });

@@ -1,6 +1,6 @@
 # Retrivo: User Flows
 
-Status: draft. The authentication flows (§2) are implemented as of Phase 1; everything else describes intended behaviour and is not built yet. Until then the navigation bar shows only links to pages that exist (Browse and, for admins, Admin, both placeholders), and `/browse` and `/admin` are placeholders. Requirement IDs (FR-xx, US-xx, Ax) refer to [PRD.md](./PRD.md).
+Status: draft. Implemented: the authentication flows (§2, Phase 1) and the listing flows (Phase 2): Browse with search and filters (§4.1), reporting lost and found items (§3.1, §4.4), the detail page with the owner panel, editing, closing (§3.3) and marking recovered. Claims (§3.2, §4.2, §4.3), activity (§5) and admin (§6) are not built yet. The navigation bar shows only links to pages that exist: for a USER **Browse · Report item · My listings · Log out**; for an ADMIN **Browse · Admin · Log out** (Admin is still a placeholder). Requirement IDs (FR-xx, US-xx, Ax) refer to [PRD.md](./PRD.md).
 
 Diagrams use Mermaid, which renders on GitHub.
 

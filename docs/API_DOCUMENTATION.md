@@ -1,6 +1,6 @@
 # Retrivo: API Documentation
 
-Status: documents the endpoints **implemented through Phase 1**. Listing, claim, activity and admin endpoints are planned (PRD §7) and will be added here as they're built. Design background is in [ARCHITECTURE.md](./ARCHITECTURE.md).
+Status: documents the endpoints **implemented through Phase 2** (health, reference data, authentication, listings). Claim, activity and admin endpoints are planned (PRD §7) and will be added here as they're built. Design background is in [ARCHITECTURE.md](./ARCHITECTURE.md).
 
 Base path: `/api`. Locally the browser uses `http://localhost:5173/api` (Vite proxy); the API itself listens on `http://localhost:5000/api`.
 
@@ -12,6 +12,7 @@ Base path: `/api`. Locally the browser uses `http://localhost:5173/api` (Vite pr
 
 - Bodies are JSON (`Content-Type: application/json`), at most **10 kB**.
 - Unknown body fields are **ignored** (stripped before any handler runs).
+- Query parameters are validated the same way; each must appear at most once.
 - Authentication is the `retrivo_session` HTTP-only cookie, set by register/login. Browsers send it automatically; `Authorization: Bearer` headers are **not** accepted.
 - State-changing requests (POST, PUT, PATCH, DELETE) that carry an `Origin` header must come from `CLIENT_ORIGIN`, or they get `403 BAD_ORIGIN`.
 
@@ -43,16 +44,18 @@ Error:
 
 | HTTP | `code` | When |
 |---|---|---|
-| 400 | `VALIDATION_ERROR` | A body field is missing or invalid (`details.fields`) |
+| 400 | `VALIDATION_ERROR` | A body field or query parameter is missing or invalid (`details.fields`) |
 | 400 | `BAD_REQUEST` | Malformed JSON |
 | 401 | `UNAUTHORIZED` | No session, invalid or expired session, or wrong login credentials |
 | 403 | `ACCOUNT_SUSPENDED` | The account is suspended. The client should end the session. |
 | 403 | `FORBIDDEN` | Signed in, but the role isn't allowed. The client should **not** end the session. |
 | 403 | `BAD_ORIGIN` | A state-changing request came from another origin |
-| 404 | `NOT_FOUND` | Unknown route |
+| 404 | `NOT_FOUND` | Unknown route; a resource that doesn't exist, has a malformed id, or isn't visible to you |
 | 409 | `EMAIL_TAKEN` | Registration with an email that already exists (`details.fields.email`) |
+| 409 | `CONFLICT` | The resource isn't in a state that allows this (e.g. editing a closed listing), or another request changed it first |
 | 413 | `PAYLOAD_TOO_LARGE` | Body over 10 kB |
-| 429 | `RATE_LIMITED` | Too many login/register attempts |
+| 415 | `UNSUPPORTED_MEDIA_TYPE` | Body in an unsupported charset or content encoding (e.g. `charset=latin1`) |
+| 429 | `RATE_LIMITED` | Too many login/register attempts, or too many listings created |
 | 500 | `INTERNAL_ERROR` | Unexpected error (generic message in production) |
 
 ### The user object
@@ -173,6 +176,162 @@ Errors:
 - `401 UNAUTHORIZED`: no cookie; invalid, tampered or expired token (message "Your session has expired. Please log in again." when expired); or the user no longer exists. Invalid cookies are cleared.
 - `403 ACCOUNT_SUSPENDED`: the user was suspended after logging in. The cookie is cleared.
 
+## Listings
+
+Every listing endpoint requires a session (A3: no anonymous browsing); without one the answer is `401 UNAUTHORIZED`. Someone else's listing, or a malformed id, answers `404 NOT_FOUND`, the same as a missing one, so the API never reveals that a listing exists (NFR-S5). Listings are never deleted (NFR-D5): there is **no `DELETE` route**; the creator closes a listing instead.
+
+### Public and private data
+
+| Shape | Returned by | Fields |
+|---|---|---|
+| Public listing | browse, detail (non-creator) | `id`, `type`, `title`, `description`, `category`, `location`, `eventDate` (`YYYY-MM-DD`), `status`, `createdAt` |
+| Owner listing | create, detail (creator), mine, edit, close, recover | public fields + `updatedAt`, `closedReason`, `closedAt`, `recoveredAt`, `removedReason` |
+| Private details | `GET /api/listings/:id/private` only | `privateDetails` |
+
+No response ever contains `createdBy`, the reporter's name or email, or `creatorSuspended`. `privateDetails` appears **only** in the response of the private endpoint, and only for the creator. Design notes: [DATABASE.md §3](./DATABASE.md#3-public-and-private-data).
+
+```json
+{
+  "id": "6b21070e3357f2f92b8eb115",
+  "type": "FOUND",
+  "title": "Black backpack",
+  "description": "Black backpack with a laptop sleeve",
+  "category": "Bags",
+  "location": "Main library",
+  "eventDate": "2026-12-14",
+  "status": "OPEN",
+  "createdAt": "2026-12-15T09:23:26.009Z"
+}
+```
+
+### Field rules
+
+| Field | Rule |
+|---|---|
+| `type` | `LOST` or `FOUND`. Set on create only |
+| `title` | 3–100 characters |
+| `description` | 10–1000 characters |
+| `category` | One of the categories from `GET /api/reference` |
+| `location` | 2–120 characters, free text |
+| `eventDate` | `YYYY-MM-DD`, not in the future (one day of leeway for time zones ahead of UTC), not more than 365 days ago |
+| `privateDetails` | FOUND: required, 10–1000 characters. LOST: dropped on create, `400` on edit |
+
+Strings are trimmed. `status`, `createdBy`, `creatorSuspended` and any other field are ignored (R-16).
+
+### `POST /api/listings`
+
+USER only: admins get `403 FORBIDDEN` (R-2). Creates an `OPEN` listing owned by the session user and records a `LISTING_CREATED` activity entry in the same transaction.
+
+Request:
+
+```json
+{
+  "type": "FOUND",
+  "title": "Black backpack",
+  "description": "Black backpack with a laptop sleeve",
+  "category": "Bags",
+  "location": "Main library",
+  "eventDate": "2026-12-14",
+  "privateDetails": "Cat sticker on the back, blue pen in the front pocket"
+}
+```
+
+`201` → `{ "data": { "listing": <owner listing> } }`. Errors: `400 VALIDATION_ERROR` with every failing field in `details.fields`; `429 RATE_LIMITED` after **20 listings created per user per hour** (keyed by user id, in memory; rejected requests don't count).
+
+### `GET /api/listings`
+
+Browse and search. Query parameters, all optional:
+
+| Parameter | Values | Default |
+|---|---|---|
+| `q` | Keyword, ≤ 100 characters. Case-insensitive partial match on title, description and location. Special characters are matched literally | none |
+| `type` | `LOST`, `FOUND` | both |
+| `category` | A category | all |
+| `location` | ≤ 120 characters, partial match on location | none |
+| `status` | `OPEN`, `CLAIMED`, `RECOVERED` (`CLOSED`/`REMOVED` → `400`, R-9) | `OPEN` |
+| `from` | Event date `YYYY-MM-DD`, inclusive (FR-24) | none |
+| `to` | Event date `YYYY-MM-DD`, inclusive; must not be before `from` | none |
+| `sort` | `newest`, `oldest` (by `createdAt`, then `_id` so equal times never reorder between pages) | `newest` |
+| `page` | Whole number from 1 to 10 000 (otherwise `400`). A page past the end returns `items: []` with the real `total` and `totalPages`. | `1` |
+| `limit` | Whole number ≥ 1; values above 50 are capped at 50 | `12` |
+
+Each parameter must appear once; a repeated key is `400`. Open listings of suspended users are left out (R-11). Every given parameter narrows the results (they are combined with AND); `q` matches if **any** of title, description or location contains it. `q` never searches private details. An empty or whitespace-only `q` or `location` is ignored.
+
+`200`:
+
+```json
+{
+  "data": {
+    "items": [<public listing>],
+    "page": 1,
+    "limit": 12,
+    "total": 13,
+    "totalPages": 2,
+    "hasNextPage": true,
+    "hasPreviousPage": false
+  }
+}
+```
+
+`400 VALIDATION_ERROR`, with the offending parameter in `details.fields`, for: a `page` that isn't a whole number from 1 to 10 000; a `limit` below 1 or not a number; `sort` other than `newest`/`oldest`; a `type` other than `LOST`/`FOUND` (case-sensitive); a `status` outside the three above; an unknown `category`; a `from`/`to` that isn't a real `YYYY-MM-DD` date; `from` after `to` (reported on `to`); `q` over 100 or `location` over 120 characters. Keys with brackets such as `type[$ne]` are not MongoDB operators here: they are unknown keys and ignored.
+
+Examples:
+
+```
+GET /api/listings?q=bottle                           keyword in title, description or location
+GET /api/listings?type=FOUND&category=Electronics    found electronics, newest first
+GET /api/listings?location=library&sort=oldest       partial location, oldest first
+GET /api/listings?status=RECOVERED&q=keys            recovered listings mentioning keys
+GET /api/listings?from=2026-11-01&to=2026-11-30      lost or found during November
+GET /api/listings?page=2&limit=24                    second page of 24
+```
+
+### `GET /api/listings/mine`
+
+The session user's own listings in **every** status, newest first. Query: `page`, `limit` as above. `200` → the same page shape, with owner listings.
+
+### `GET /api/listings/:id`
+
+`OPEN`, `CLAIMED` and `RECOVERED` listings are visible to every signed-in user; `CLOSED` and `REMOVED` ones only to their creator (others get `404`).
+
+`200`:
+
+```json
+{ "data": { "listing": <public or owner listing>, "viewer": { "isOwner": false } } }
+```
+
+The creator gets the owner shape and `isOwner: true`. Private details are **not** included, even for the creator.
+
+### `GET /api/listings/:id/private`
+
+Creator only. Everyone else, admins included, gets `404` (FR-12, A9).
+
+`200` → `{ "data": { "privateDetails": "Cat sticker on the back, ..." } }` (`null` for LOST listings).
+
+### `PATCH /api/listings/:id`
+
+Creator only (others `404`). Body: any of `title`, `description`, `category`, `location`, `eventDate`, `privateDetails` (FOUND only). At least one editable field is required (`400` otherwise). `type`, `status` and the owner can't be changed and are ignored.
+
+- `200` → `{ "data": { "listing": <owner listing> } }`, plus a `LISTING_UPDATED` activity entry recording the names of the changed fields.
+- `409 CONFLICT` if the listing isn't `OPEN`.
+- Planned for Phase 3 (R-4): also `409` once any claim exists on the listing.
+
+### `POST /api/listings/:id/close`
+
+Creator only (others `404`). Body: `{ "reason": "Handed to campus security" }`, at most 500 characters.
+
+- `OPEN` → `CLOSED`; the reason is optional.
+- `CLAIMED` → `CLOSED`; the reason is required (`400` with `details.fields.reason`, R-3).
+- `200` → `{ "data": { "listing": <owner listing> } }`. Any other status, or a second simultaneous close → `409 CONFLICT`.
+
+### `POST /api/listings/:id/recover`
+
+Creator only (others `404`). No body.
+
+- LOST: `OPEN` → `RECOVERED` (FR-15).
+- FOUND: `CLAIMED` → `RECOVERED` (FR-16). An `OPEN` FOUND listing gets `409`: it must be claimed first.
+- `200` → `{ "data": { "listing": <owner listing> } }`.
+
 ---
 
 ## Try it with curl
@@ -184,6 +343,11 @@ B=http://localhost:5173/api
 curl -s -c jar.txt -H 'Content-Type: application/json' \
   -d '{"name":"Alice Student","email":"alice@example.edu","password":"correct-horse-1"}' $B/auth/register
 curl -s -b jar.txt $B/auth/me                                   # 200 with the user
+curl -s -b jar.txt -H 'Content-Type: application/json' \
+  -d "{\"type\":\"FOUND\",\"title\":\"Black backpack\",\"description\":\"Black backpack with a laptop sleeve\",\"category\":\"Bags\",\"location\":\"Main library\",\"eventDate\":\"$(date +%F)\",\"privateDetails\":\"Cat sticker on the back\"}" \
+  $B/listings                                                   # 201; note the listing id
+curl -s -b jar.txt "$B/listings?q=back&type=FOUND"              # browse: no privateDetails
+curl -s -b jar.txt $B/listings/<id>/private                     # 200 for the creator only
 curl -s -b jar.txt -H 'Origin: http://evil.example' -X POST $B/auth/logout   # 403 BAD_ORIGIN
 curl -s -b jar.txt -c jar.txt -X POST $B/auth/logout -o /dev/null -w '%{http_code}\n'   # 204
 curl -s -b jar.txt $B/auth/me                                   # 401

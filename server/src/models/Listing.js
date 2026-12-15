@@ -1,0 +1,66 @@
+import mongoose from 'mongoose';
+import { CATEGORIES } from '../config/referenceData.js';
+
+export const LISTING_TYPES = Object.freeze({ LOST: 'LOST', FOUND: 'FOUND' });
+
+/** Lifecycle in PRD §6. Transitions are enforced by conditional updates in the service. */
+export const LISTING_STATUS = Object.freeze({
+  OPEN: 'OPEN',
+  CLAIMED: 'CLAIMED',
+  RECOVERED: 'RECOVERED',
+  CLOSED: 'CLOSED',
+  REMOVED: 'REMOVED',
+});
+
+const listingSchema = new mongoose.Schema(
+  {
+    type: { type: String, enum: Object.values(LISTING_TYPES), required: true },
+    title: { type: String, required: true, trim: true, maxlength: 100 },
+    description: { type: String, required: true, trim: true, maxlength: 1000 },
+    category: { type: String, enum: CATEGORIES, required: true },
+    // Free text (A19). Optional suggestions live in config/referenceData.js.
+    location: { type: String, required: true, trim: true, maxlength: 120 },
+    // Calendar date of the loss or find, stored as UTC midnight (A18).
+    eventDate: { type: Date, required: true },
+
+    // PRIVATE (FR-11, FR-12, NFR-P1). FOUND listings only. Never loaded unless a
+    // creator-scoped service asks for it with .select('+privateDetails'), and no
+    // public serializer has the field in its allowlist.
+    privateDetails: { type: String, trim: true, maxlength: 1000, select: false },
+
+    status: {
+      type: String,
+      enum: Object.values(LISTING_STATUS),
+      default: LISTING_STATUS.OPEN,
+      required: true,
+    },
+    createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+    // Copied from the creator's account status so Browse can hide suspended
+    // users' listings without a join (R-11). Kept in sync by the admin phase.
+    creatorSuspended: { type: Boolean, default: false, required: true },
+    closedReason: { type: String, trim: true, maxlength: 500 },
+    closedAt: { type: Date },
+    recoveredAt: { type: Date },
+    removedReason: { type: String, trim: true, maxlength: 500 },
+  },
+  { timestamps: true },
+);
+
+// NFR-D3: Browse indexes, chosen from measurements (docs/DATABASE.md §2,
+// reproduce with `npm run db:explain -w server`). Browse always filters on an
+// exact status and sorts by createdAt then _id. Each index puts the equality
+// fields first and the sort fields next, so MongoDB reads entries already in
+// page order and stops after one page instead of sorting in memory.
+// Every Browse query without a type or category filter (also oldest-first,
+// which reads this index backwards):
+listingSchema.index({ status: 1, createdAt: -1, _id: -1 });
+// The Lost/Found filter:
+listingSchema.index({ status: 1, type: 1, createdAt: -1, _id: -1 });
+// The category filter (also used when type and category are both set):
+listingSchema.index({ status: 1, category: 1, createdAt: -1, _id: -1 });
+// No index on location or title/description: their search is an unanchored,
+// case-insensitive regex (A13), which can't use index bounds.
+// My listings.
+listingSchema.index({ createdBy: 1, createdAt: -1 });
+
+export const Listing = mongoose.models.Listing ?? mongoose.model('Listing', listingSchema);

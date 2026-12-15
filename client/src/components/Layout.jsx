@@ -47,10 +47,20 @@ function NavLinks() {
   }
 
   return (
-    <div className="flex items-center gap-1">
+    <div className="flex flex-wrap items-center justify-end gap-1">
       <NavLink to="/browse" className={linkClass}>
         Browse
       </NavLink>
+      {user.role === 'USER' && (
+        <>
+          <NavLink to="/listings/new" end className={linkClass}>
+            Report item
+          </NavLink>
+          <NavLink to="/me/listings" className={linkClass}>
+            My listings
+          </NavLink>
+        </>
+      )}
       {user.role === 'ADMIN' && (
         <NavLink to="/admin" className={linkClass}>
           Admin

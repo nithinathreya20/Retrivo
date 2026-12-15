@@ -7,6 +7,7 @@ This file records development activities done with **Code0** (the Code-Zero agen
 | 1 | 2026-12-15 | Requirements and design review of the docs | Requirements / design | 36 findings. The developer's decisions are recorded in PRD §5.1 (R-1 to R-18). |
 | 2 | 2026-12-15 | Phase 0 architecture review | Architecture / code review | 0 high, 6 medium, 9 low. Ready for Phase 1 once 2 small fixes are made and 3 more items are done first in Phase 1. |
 | 3 | 2026-12-15 | Phase 1 authentication security review | Security / code review | 1 high, 3 medium, 4 low. Fix AU-1 before Phase 2. |
+| 4 | 2026-12-15 | Phase 2 listing management review | Security / code review | 0 critical, 0 high, 1 medium (carried over), 4 low. No private-data leak or ownership bypass found. |
 
 ---
 
@@ -187,5 +188,76 @@ No source files were changed.
 ### Verdict
 
 The auth design is sound, and the tests cover the important boundaries. **Fix AU-1 before Phase 2.** Fix AU-2 to AU-4 during Phase 2. The low items can wait.
+
+**Developer verification:** *Pending.*
+
+---
+
+## Activity 4: Phase 2 listing management review
+
+**Asked:** an independent review of Phase 2, covering:
+- private-detail exposure
+- owner-only access
+- where ownership comes from
+- changes to other users' reports
+- mass assignment
+- whether frontend and backend validation match
+- pagination and filter safety
+- separation of queries from serializers
+- edge cases
+- whether Phase 1 auth still works
+
+Report only. Mark as confirmed only what there is evidence for.
+
+**What Code0 did:**
+- Reviewed the **uncommitted** Phase 2 working tree on top of `792732d`: the listing model, routes, controller, service, validators, serializers, activity log, transaction helper, the client pages and hooks, and `server/tests/listings.test.js`.
+- Ran these checks. The results below are real output.
+
+| Command | Result |
+|---|---|
+| `npm test -w server` | 6 test files, **129 tests passed** (Phase 1 auth tests included) |
+| `npm test -w client` | 3 test files, **54 tests passed** |
+| `npm run lint` / `npm run build` | No problems reported / build succeeded |
+| Script: `validateListing` with an unchanged event date that is 370 days old | Returns an `eventDate` error, which **confirms IM-2** |
+| Script: `POST /api/listings` with `charset=latin1` | **500** `INTERNAL_ERROR`, before authentication runs, which **confirms IM-1** |
+
+No source files were changed.
+
+**Checked and found correct.** Each item was read in the code, and most are also covered by existing tests.
+- **Private details:**
+  - `privateDetails` is `select: false`.
+  - No public or owner serializer includes it.
+  - The only read path is `GET /:id/private`, which looks the listing up by `{ _id, createdBy: req.user._id }`, so other users and admins get 404.
+  - Browse, detail, "My listings" and activity entries never contain it, and searching for the private text doesn't match it (tests at `listings.test.js:202-275`).
+- **Ownership:**
+  - `createdBy` and `status` are set by the server.
+  - Edit, close and recover look up the listing with `createdBy: user._id`, and the conditional update repeats that filter.
+  - Another user gets 404.
+  - There is no DELETE endpoint.
+- **Mass assignment:** Zod strips `createdBy`, `status`, `type` and `creatorSuspended` on create and on edit, and only the parsed fields are written (`$set`).
+- **Filters and pagination:**
+  - Search text is regex-escaped and length-capped.
+  - Every query value must be a single string, and query keys never become MongoDB operators.
+  - CLOSED and REMOVED get 400.
+  - `limit` is capped at 50, `page` at 10,000, and sorting has a stable `_id` tiebreak.
+- **Layering:** services query and enforce the rules, controllers serialize, and serializers are field allowlists.
+- **State changes:** status changes are conditional updates inside transactions, and two simultaneous closes are tested.
+- **Phase 1:** AU-1, AU-2 and AU-3 from Activity 3 are fixed in the code, and all auth tests still pass.
+
+### Findings
+
+| ID | Severity | File(s) | Problem and realistic scenario | Fix |
+|---|---|---|---|---|
+| IM-1 | Medium | `server/src/middleware/errorHandler.js:25-43` | **AU-4 is still open, and now covers every listing mutation.** The global `express.json()` rejects an unsupported charset or encoding with a 4xx error, which becomes 500 `INTERNAL_ERROR` with the raw message outside production. This happens before authentication, so any client (a misconfigured script, a scanner) can trigger 500s and error logs on purpose. | Before the 500 fallback: if `err.expose` is set and `err.status` is 4xx, return that status with a generic `BAD_REQUEST` code. Add a test. |
+| IM-2 | Low | `client/src/lib/listings.js:78-83`, `client/src/components/ListingForm.jsx:33,112` | The edit form re-validates the **unchanged** event date against "within the last 365 days". *Scenario:* a LOST notice reported 300 days after the loss is still open 70 days later. The owner can't fix even a typo in the title, although the server would accept the change, since `changedFields` doesn't send the date. | In edit mode, validate `eventDate` only if it changed. Don't set `min` on the date input when the stored date is older. |
+| IM-3 | Low | `client/src/pages/BrowsePage.jsx:199-213`, `client/src/pages/MyListingsPage.jsx:52-62`, `client/src/components/Pagination.jsx` | A `page` beyond the last page returns `total > 0` with no items. The page then shows "N listings", an empty grid and "Page 3 of 2". *Scenario:* a bookmarked `?page=3` after listings were closed. (Seen in the code; not run.) | When `items` is empty and `page > totalPages`, go to the last page (client side), or clamp on the server. |
+| IM-4 | Low | `client/src/pages/BrowsePage.jsx:23-26`, `client/src/pages/MyListingsPage.jsx:11-12` | A hand-edited `?page=abc` is passed to the server as is. The 400 `VALIDATION_ERROR` then shows on Browse as "Please correct the highlighted fields", with no field to correct. (Server behaviour is covered by `listings.test.js:340`.) | Accept only a positive integer for `page` on the client; otherwise drop it. |
+| IM-5 | Low (hardening) | `server/src/routes/listing.routes.js:25` | Listing creation isn't rate-limited. *Scenario:* one account scripts thousands of junk listings and floods Browse. The PRD doesn't require a limit here, so this is optional hardening rather than a broken requirement. | Add a per-user limit on `POST /api/listings` (e.g. 20 per hour) using the existing `createRateLimiter`. |
+
+**Must land in Phase 3, not bugs yet:** R-4 (no edits once a claim exists) and FR-14 (closing a listing cancels its pending claims). For now these exist only as comments in `listing.service.js:132` and `:162`. They need code and tests once claims exist. **Still open:** AR-2 (health check returns 200 with the database down).
+
+### Verdict
+
+No critical or high issue was found. The privacy and ownership boundaries hold in code and in tests. Fix IM-1 and IM-2 before Phase 3. The rest are low-priority polish.
 
 **Developer verification:** *Pending.*

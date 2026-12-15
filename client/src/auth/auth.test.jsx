@@ -15,7 +15,7 @@ describe('session restore on startup (FR-04)', () => {
 
     await act(async () => resolveMe(jsonResponse(200, { data: { user: users.user } })));
     expect(await screen.findByRole('heading', { name: 'Browse listings' })).toBeInTheDocument();
-    expect(screen.getByText(/Welcome, Alice Student/)).toBeInTheDocument();
+    expect(screen.getByTestId('nav-user')).toHaveTextContent('Alice Student');
   });
 
   it('restores the session from the cookie: no token is read from or written to storage', async () => {
