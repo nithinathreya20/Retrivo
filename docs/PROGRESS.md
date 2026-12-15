@@ -1,6 +1,6 @@
 # Retrivo: Progress Checklist
 
-Status as of 2026-12-15. A box is ticked only when the code exists **and** its automated tests pass. Items marked "manual check" were also checked by hand with curl through the Vite proxy against a local MongoDB replica set; no browser-based manual check has been done yet. Requirement IDs refer to [PRD.md](./PRD.md).
+Status as of 2026-12-15. A box is ticked only when the code exists **and** its automated tests pass. Items marked "manual check" were also checked with scripted HTTP requests through the Vite proxy against a local MongoDB replica set. The QA pass also drove the real UI in headless Chrome (TESTING.md §4); no check with a screen reader or on a real phone has been done. Requirement IDs refer to [PRD.md](./PRD.md).
 
 ## Phase 0: scaffold
 
@@ -27,16 +27,16 @@ Status as of 2026-12-15. A box is ticked only when the code exists **and** its a
 - [x] Browse with keyword, type, category, location and status filters, sort, pagination (FR-20 to FR-23), manual check
 - [x] Public detail without private details or reporter (FR-26, A4), manual check
 - [x] Creator-only private details endpoint (FR-12), manual check
-- [x] My listings in every status (FR-17, without the pending-claim counts)
-- [x] Edit while Open (FR-13, without the "no claims" condition, which needs claims)
+- [x] My listings in every status (FR-17; pending-claim counts added with claims)
+- [x] Edit while Open (FR-13; the "no claims" condition added with claims)
 - [x] Close (OPEN, or CLAIMED with a reason) and recover (LOST from OPEN, FOUND from CLAIMED) (FR-14 to FR-16)
 - [x] Activity entries written in the same transaction as each change (FR-40, listing events only)
 - [x] Mass-assignment protection on create and edit (R-16)
 - [x] Client: Browse with filters in the URL, report form (lost/found), detail with owner panel, edit, My listings, close and recover
 - [x] Code0 review fixes IM-1 to IM-5: 4xx body-parser errors no longer become 500; editing a listing with an old date; past-the-end and invalid page numbers; per-user limit on creating listings
-- [ ] Pending-claim counts on My listings (FR-17, R-6): needs claims (Phase 3)
-- [ ] Edit lock once any claim exists (R-4): needs claims (Phase 3)
-- [ ] Cancel pending claims when a listing is closed (FR-14): needs claims (Phase 3)
+- [x] Pending-claim counts on My listings (FR-17, R-6): done with claims
+- [x] Edit lock once any claim exists (R-4): done with claims
+- [x] Cancel pending claims when a listing is closed (FR-14): done with claims
 
 ## Search and discovery (requested as "Phase 3"; the PRD's claims phase is still next)
 
@@ -48,8 +48,41 @@ Status as of 2026-12-15. A box is ticked only when the code exists **and** its a
 - [x] Client: debounced keyword and location (one request per word), date range inputs, page reset on every filter change, inputs follow the URL, outdated responses ignored, server field messages for bad bookmarked filters
 - [x] `server/tests/search.test.js`: real queries against a fixed data set
 
+## Claims (requested as "Phase 4"; the PRD's claims phase)
+
+- [x] Claim model with private claim text kept out of every default query; unique (listing, claimant) index (FR-31, NFR-D2)
+- [x] Submit on someone else's Open FOUND listing; LOST, not-open, own listing, admins and duplicates refused; 10-pending cap; 20/user and 30/IP per hour (FR-30, R-5, NFR-S7), manual check
+- [x] Review panel: every claim next to the private details, creator only (FR-34), manual check
+- [x] Approve in one transaction: listing CLAIMED, claim APPROVED, competitors REJECTED, audit entries (FR-36, A7), manual check including two simultaneous approvals
+- [x] Reject with an optional note (FR-35); withdraw (FR-33), manual check
+- [x] Contact reveal between finder and approved claimant only, ending if the listing is closed (FR-37, R-10), manual check
+- [x] My claims with a listing summary that survives closing and removal (FR-32, R-7)
+- [x] Claims to review (FR-38)
+- [x] Suspended claimant can't be approved (R-11)
+- [x] Activity entries for submit, approve, reject, withdraw and cancel, without claim text; model refuses updates and deletes (FR-40, FR-42)
+- [x] Mass-assignment protection on claim requests (R-16)
+- [x] Client: claim form, own-claim panel with withdraw, review panel with confirmed approve/reject and disabled buttons while sending, My claims, Claims to review, pending counts, edit lock
+- [x] `server/tests/claims.test.js`: authorization, privacy, business rules, simultaneous requests, rollback, append-only log
+
+## Integration, QA and UI polish (requested as "Phase 5")
+
+- [x] Every client API call checked against the server routes: URL, method, body, response shape, cookies (`credentials: 'include'`)
+- [x] Whole workflow as one server test over HTTP with real cookies (`workflow.test.js`): register, log out and in, report, search, two claims, compare, approve, everyone's view, late claim and second approval refused, recover; LOST create, edit, close
+- [x] Same workflow in a real browser (headless Chrome, real API and database): 45 checks, no console errors, no horizontal scrolling at 390 px, manual check
+- [x] Fixed: Browse could drop a filter when two changed before a re-render (found in the browser run; `useSearchParamsUpdater`, test added)
+- [x] Fixed: "Review" in Claims to review didn't reach the claims section (`#claims`)
+- [x] Fixed: a database outage returned 500 with the driver's host and port in development; now 503 `SERVICE_UNAVAILABLE` with a plain message (`outage.test.js` stops a real database)
+- [x] Fixed: health check returned 200 with the database down (Code0 AR-2); now 503
+- [x] Fixed: keyboard focus was lost when a button opened a confirmation or the claim form; no consistent focus style; no skip link; Lost/Found choice had no arrow keys
+- [x] Fixed: empty name on register said "at least 2 characters" instead of "Full name is required"
+- [x] Polish: nav wraps on phones; Browse uses two filters per row on phones
+- [x] Production settings tested (`production.test.js`): `Secure` cookie, origin allowlist, hidden 500 messages, helmet headers
+- [x] Client tests for session expiry mid-use, network failure, 503, and double submit on Report and Log in
+- [x] docs/TESTING.md
+
 ## Not started
 
-- [ ] Phase 3: claims (submit, review, approve/reject atomically, withdraw, contact reveal, claims to review)
-- [ ] Phase 4: activity feed endpoints and page; admin listings, removal, users and suspension
-- [ ] Phase 5+: demo seed data, README API summary, end-to-end browser checks
+- [ ] Activity feed endpoints and page (FR-41, FR-43)
+- [ ] Admin: listings, removal, users and suspension (FR-50 to FR-57)
+- [ ] Demo seed data, README API summary
+- [ ] Committed browser end-to-end tests (L-23)

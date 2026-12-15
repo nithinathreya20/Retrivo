@@ -1,11 +1,13 @@
 import { Listing, LISTING_STATUS, LISTING_TYPES } from '../models/Listing.js';
 import { ACTIVITY_ACTIONS } from '../models/ActivityLog.js';
 import { recordActivity } from './activity.service.js';
+import { cancelPendingClaims, findMyClaim } from './claim.service.js';
 import { withTransaction } from '../db/transaction.js';
 import { AppError } from '../utils/AppError.js';
 import { assertObjectId } from '../utils/objectId.js';
 
 const NOT_FOUND = 'Listing not found';
+const EDIT_LOCKED = 'This listing has received claims, so it can no longer be edited';
 
 /** Statuses anyone signed in can open. CLOSED and REMOVED are visible to their creator only. */
 const PUBLICLY_VISIBLE = new Set([
@@ -35,12 +37,13 @@ async function findOwnListing(id, user, { withPrivate = false, session } = {}) {
 }
 
 /**
- * Applies a status change only if the listing is still in `fromStatus`, so two
- * simultaneous requests can't both succeed (NFR-D1). Returns the updated listing.
+ * Applies a status change only if the listing is still in `fromStatus` (and
+ * matches `extraFilter`), so two simultaneous requests can't both succeed
+ * (NFR-D1). Returns the updated listing.
  */
-async function transition(listing, fromStatus, update, session) {
+async function transition(listing, fromStatus, update, session, extraFilter = {}) {
   const updated = await Listing.findOneAndUpdate(
-    { _id: listing._id, createdBy: listing.createdBy, status: fromStatus },
+    { _id: listing._id, createdBy: listing.createdBy, status: fromStatus, ...extraFilter },
     { $set: update },
     { returnDocument: 'after', runValidators: true, session },
   );
@@ -126,7 +129,8 @@ async function paginate(filter, sort, page, limit) {
 
 /**
  * Public detail (FR-26). Open, claimed and recovered listings are visible to
- * every signed-in user; closed and removed ones only to their creator.
+ * every signed-in user; closed and removed ones only to their creator. Other
+ * users also get their own claim's id and status, if any (FR-27).
  */
 export async function getListing(id, user) {
   assertObjectId(id, NOT_FOUND);
@@ -134,7 +138,8 @@ export async function getListing(id, user) {
   if (!listing) throw AppError.notFound(NOT_FOUND);
   const owner = isCreator(listing, user);
   if (!owner && !PUBLICLY_VISIBLE.has(listing.status)) throw AppError.notFound(NOT_FOUND);
-  return { listing, isOwner: owner };
+  const myClaim = owner ? null : await findMyClaim(listing._id, user);
+  return { listing, isOwner: owner, myClaim };
 }
 
 /** FR-12: the only read path for private details. Anyone but the creator (admins included) gets 404. */
@@ -143,9 +148,10 @@ export function getPrivateDetails(id, user) {
 }
 
 /**
- * Edit (FR-13): only while OPEN. Only the fields that passed validation are
- * written, so the owner, type and status can't be changed (mass assignment).
- * Phase 3 adds the second condition of R-4: no claim of any status exists.
+ * Edit (FR-13): only while OPEN and before any claim of any status exists
+ * (R-4), so a finder can't rewrite the private details to match a claim they
+ * have read. Only the fields that passed validation are written, so the owner,
+ * type and status can't be changed (mass assignment).
  */
 export async function updateListing(id, user, changes) {
   const listing = await findOwnListing(id, user);
@@ -155,9 +161,14 @@ export async function updateListing(id, user, changes) {
   if (listing.status !== LISTING_STATUS.OPEN) {
     throw AppError.conflict('Only open listings can be edited');
   }
+  if (listing.claimCount > 0) throw AppError.conflict(EDIT_LOCKED);
 
   return withTransaction(async (session) => {
-    const updated = await transition(listing, LISTING_STATUS.OPEN, changes, session);
+    // A claim submitted meanwhile increments claimCount on this document, so
+    // the edit and the claim can't both commit.
+    const updated = await transition(listing, LISTING_STATUS.OPEN, changes, session, {
+      claimCount: { $not: { $gt: 0 } },
+    });
     await recordActivity(
       {
         action: ACTIVITY_ACTIONS.LISTING_UPDATED,
@@ -175,7 +186,8 @@ export async function updateListing(id, user, changes) {
 /**
  * Close (FR-14). OPEN: reason optional. CLAIMED: reason required (R-3).
  * Listings are never hard-deleted (NFR-D5); this is the "delete" for creators.
- * Phase 3 adds cancelling pending claims inside this same transaction.
+ * In the same transaction every PENDING claim becomes CANCELLED; an APPROVED
+ * claim stays APPROVED for the record (R-3).
  */
 export async function closeListing(id, user, { reason }) {
   const listing = await findOwnListing(id, user);
@@ -193,10 +205,12 @@ export async function closeListing(id, user, { reason }) {
       {
         status: LISTING_STATUS.CLOSED,
         closedAt: new Date(),
+        pendingClaimCount: 0,
         ...(reason && { closedReason: reason }),
       },
       session,
     );
+    await cancelPendingClaims(updated, user._id, session);
     await recordActivity(
       {
         action: ACTIVITY_ACTIONS.LISTING_CLOSED,

@@ -24,7 +24,8 @@ export function validateLogin({ email, password }) {
 export function validateRegister({ name, email, password, confirmPassword }) {
   const errors = {};
   const trimmedName = name.trim();
-  if (trimmedName.length < 2) errors.name = 'Name must be at least 2 characters';
+  if (!trimmedName) errors.name = 'Full name is required';
+  else if (trimmedName.length < 2) errors.name = 'Name must be at least 2 characters';
   else if (trimmedName.length > 60) errors.name = 'Name must be at most 60 characters';
 
   if (!email.trim()) errors.email = 'Email is required';

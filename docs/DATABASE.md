@@ -1,6 +1,6 @@
 # Retrivo: Database
 
-Status: describes the collections **implemented through Phase 2** (users, listings, activity logs), with the Browse indexes revised in the search and discovery work. Claims are not built yet. Requirement IDs refer to [PRD.md](./PRD.md).
+Status: describes the collections **implemented so far**: users, listings, claims and activity logs, with the Browse indexes revised in the search and discovery work. Requirement IDs refer to [PRD.md](./PRD.md).
 
 MongoDB, accessed through Mongoose 9. Locally it runs as a **single-node replica set** (`rs0`) because multi-document changes use transactions; the server refuses to start against a standalone `mongod` (README "Local MongoDB"). Mongoose `strictQuery` is on, so filter keys that aren't in a schema are ignored (NFR-S8).
 
@@ -34,10 +34,33 @@ MongoDB, accessed through Mongoose 9. Locally it runs as a **single-node replica
 | `status` | `OPEN` \| `CLAIMED` \| `RECOVERED` \| `CLOSED` \| `REMOVED` | Public | Default `OPEN`; changed only by conditional updates |
 | `createdBy` | ObjectId → users | **Never sent** | Set from the session (A4: reporters stay anonymous) |
 | `creatorSuspended` | Boolean | Never sent | Lets Browse hide suspended users' open listings without a join (R-11). Always `false` until the admin phase keeps it in sync |
+| `claimCount` | Number, default 0 | Creator | Claims of any status ever made. Editing requires 0 (R-4). Changed only inside claim transactions (§4.1) |
+| `pendingClaimCount` | Number, default 0 | Creator | Claims still `PENDING`. Capped at 10 (R-5); shown on My listings (FR-17); set to 0 on approve and close |
+| `claimedAt` | Date | Creator | Set when a claim is approved |
 | `closedReason`, `closedAt` | String ≤ 500, Date | Creator | Set when the creator closes the listing |
 | `recoveredAt` | Date | Creator | |
 | `removedReason` | String ≤ 500 | Creator | Set by an admin (later phase) |
 | `createdAt`, `updatedAt` | Date | `createdAt` public | |
+
+### `claims` (`server/src/models/Claim.js`)
+
+One owner's request to get a FOUND item back (FR-30 to FR-39). Never hard-deleted (NFR-D5).
+
+| Field | Type | Visibility | Notes |
+|---|---|---|---|
+| `listing` | ObjectId → listings | Summary to the claimant | |
+| `listingOwner` | ObjectId → users | Never sent | The listing's creator, copied when the claim is made, so "Claims to review" and the reviewer check need no join. A listing's creator never changes |
+| `claimant` | ObjectId → users | Never sent | Set from the session (R-16) |
+| `identifyingDetails` | String, 20–1000 | **Claimant and creator** | `select: false` |
+| `additionalInfo` | String ≤ 500, optional | **Claimant and creator** | `select: false` |
+| `handoverInstructions` | String ≤ 500 | **Creator; approved claimant** while the listing is `CLAIMED`/`RECOVERED` | Written on approval. `select: false` |
+| `rejectionNote` | String ≤ 500 | **Claimant and creator** | The finder's note, or `"Another claim was approved"`. `select: false` |
+| `status` | `PENDING` \| `APPROVED` \| `REJECTED` \| `WITHDRAWN` \| `CANCELLED` | Claimant and creator | Default `PENDING`; changed only by conditional updates; every other status is final |
+| `decidedBy` | ObjectId → users | Never sent | The creator (approve, reject, and the automatic rejections and cancellations their action caused) or the claimant (withdraw) |
+| `decidedAt` | Date | Claimant and creator | |
+| `createdAt`, `updatedAt` | Date | `createdAt` to both | |
+
+Admins see none of the private fields (A9). There is no admin claim serializer with them.
 
 ### `activitylogs` (`server/src/models/ActivityLog.js`)
 
@@ -45,13 +68,17 @@ Append-only record of domain events (A15, FR-40). No endpoint reads it yet (the 
 
 | Field | Type | Notes |
 |---|---|---|
-| `action` | `LISTING_CREATED` \| `LISTING_UPDATED` \| `LISTING_CLOSED` \| `LISTING_RECOVERED` | Claim and admin actions are added later |
+| `action` | `LISTING_CREATED` \| `LISTING_UPDATED` \| `LISTING_CLOSED` \| `LISTING_RECOVERED` \| `CLAIM_SUBMITTED` \| `CLAIM_APPROVED` \| `CLAIM_REJECTED` \| `CLAIM_WITHDRAWN` \| `CLAIM_CANCELLED` | Admin actions are added later |
 | `actor` | ObjectId → users | Who did it |
 | `listing` | ObjectId → listings | |
+| `claim` | ObjectId → claims | Claim events only |
 | `participants` | [ObjectId → users] | Who may see the entry in their feed |
 | `metadata.listingTitle`, `metadata.listingType` | String | Public values only |
 | `metadata.changedFields` | [String] | `LISTING_UPDATED` only: the **names** of edited fields, never their values |
+| `metadata.cause` | `ANOTHER_CLAIM_APPROVED` \| `LISTING_CLOSED` | Automatic rejections and cancellations only |
 | `createdAt` | Date | No `updatedAt`: entries never change |
+
+**Append-only.** The app only inserts entries, and there is no HTTP route that changes or deletes them. The model also refuses every Mongoose update, replace and delete (query middleware), and re-saving an existing entry, so a future endpoint or bug can't rewrite history by accident. Someone with direct database access still can (L-42). Claim entries never contain claim text, handover instructions, notes or private details (FR-42); a test checks the stored entries for each.
 
 ## 2. Indexes
 
@@ -62,7 +89,13 @@ Append-only record of domain events (A15, FR-40). No endpoint reads it yet (the 
 | listings | `{ status: 1, type: 1, createdAt: -1, _id: -1 }` | Browse filtered by Lost/Found |
 | listings | `{ status: 1, category: 1, createdAt: -1, _id: -1 }` | Browse filtered by category (also type + category) |
 | listings | `{ createdBy: 1, createdAt: -1 }` | My listings |
+| claims | `{ listing: 1, claimant: 1 }` **unique** | One claim per user per listing, ever (A8, NFR-D2). Its `listing` prefix also serves "every claim on this listing" for the review panel |
+| claims | `{ listing: 1, status: 1 }` | A listing's pending claims: rejected on approval, cancelled on close (NFR-D3) |
+| claims | `{ claimant: 1, createdAt: -1, _id: -1 }` | My claims, newest first, without an in-memory sort |
+| claims | `{ listingOwner: 1, status: 1, createdAt: -1, _id: -1 }` | Claims to review: one creator's pending claims, newest first |
 | activitylogs | `{ participants: 1, createdAt: -1 }` | The planned activity feed |
+
+The claim indexes follow the same equality-then-sort rule as Browse (§2.1). They weren't measured with `explain`: claim lists are per user or per listing and small (a listing has at most 10 pending claims).
 
 ### 2.1 How the Browse indexes were chosen
 
@@ -98,7 +131,7 @@ An existing development database keeps indexes Mongoose created earlier; Mongoos
 
 ## 3. Public and private data
 
-The rule: **private details leave the database only on the creator-only path.** Four independent layers enforce it:
+The rule: **private details leave the database only on the creator-only paths** (`GET /api/listings/:id/private` and the claim review endpoint `GET /api/listings/:id/claims`). Four independent layers enforce it:
 
 1. **Schema.** `privateDetails` has `select: false`, so every ordinary query (Browse, detail, My listings, updates) loads listings *without* it.
 2. **Service.** The only query that adds it back (`.select('+privateDetails')`) is `findOwnListing(..., { withPrivate: true })` in `listing.service.js`, which filters on `{ _id, createdBy: <session user> }`. Anyone else, including admins, gets the same 404 as for a missing listing (NFR-S5, A9).
@@ -118,10 +151,28 @@ The brief suggests hashing verification answers where a secure comparison is pra
 
 So the protection is **access control** (the four layers above), not hashing. Encryption at rest is a Could (NFR-P6) and is recorded as L-28.
 
+**Claim text follows the same reasoning** (the claim prompt again asked for hashing or encryption where practical). `identifyingDetails` and `additionalInfo` exist only to be read by the finder next to their private details, so a hash would make them useless. They are protected the same way: `select: false` on the model, loaded only by claim-scoped service functions that check the reader is the claimant or the listing creator, and serialized only by the claimant and creator serializers. Admin, public and activity responses have no claim text (tests in `server/tests/claims.test.js`). The limitation is the same as L-28: plaintext at rest until NFR-P6.
+
 ## 4. Writes, transactions and concurrency
+
+Multi-document changes need a **replica set**: MongoDB only supports transactions there. Locally that is the single-node replica set `rs0`; tests use `MongoMemoryReplSet`; the server refuses to start against a standalone `mongod`. There is **no fallback** to unsafe sequential writes.
 
 - Every listing state change (create, edit, close, recover) runs in a transaction (`db/transaction.js`, `mongoose.connection.transaction`) together with its activity entry: both are saved, or neither is.
 - Status changes are **conditional updates**: `findOneAndUpdate({ _id, createdBy, status: <expected> }, ...)`. If another request changed the status first, nothing matches and the API answers 409. A test fires two closes at once and checks that exactly one succeeds and one activity entry is written.
 - The driver may retry a transaction after a transient error; because the conditional update re-checks the status, a retry can't apply a stale change.
 - Listings are **never hard-deleted** (NFR-D5). The creator closes a listing instead; there is no DELETE route.
-- Create and edit write only fields that passed Zod validation. `status`, `createdBy`, `creatorSuspended`, `type` (on edit) and anything else in the request body are stripped before the service sees them (R-16).
+- Create and edit write only fields that passed Zod validation. `status`, `createdBy`, `creatorSuspended`, `type` (on edit) and anything else in the request body are stripped before the service sees them (R-16). The same goes for claims: `status`, `claimant`, `listing`, `decidedBy` and timestamps are set by the server only.
+
+### 4.1 Claim transactions
+
+The listing document is the **lock** for its claims: every claim transaction writes it with a conditional update. MongoDB lets only one of two transactions that write the same document commit; the other gets a write conflict, and the driver retries it. On the retry the condition is checked again against the committed data, so it fails with 409 instead of applying a stale decision.
+
+| Operation | Conditional writes, in order, in one transaction |
+|---|---|
+| Submit | Listing `{ status: OPEN, type: FOUND, createdBy ≠ you, pendingClaimCount < 10 }` → `$inc claimCount, pendingClaimCount`; insert the claim (the unique index refuses a second claim by the same user); activity entry |
+| Approve | Claimant not suspended; listing `{ createdBy: you, status: OPEN }` → `CLAIMED`, `pendingClaimCount: 0`; claim `{ status: PENDING }` → `APPROVED`; every other `PENDING` claim → `REJECTED` with the system note; activity entries |
+| Reject / withdraw | Claim `{ status: PENDING }` → `REJECTED`/`WITHDRAWN`; listing `{ status: OPEN, pendingClaimCount > 0 }` → `$inc pendingClaimCount: -1`; activity entry |
+| Close | Listing `{ status: <current> }` → `CLOSED`, `pendingClaimCount: 0`; every `PENDING` claim → `CANCELLED`; activity entries |
+| Edit | Listing `{ status: OPEN, claimCount: 0 }` → the changes; activity entry |
+
+Because each of these writes the listing, any two of them on the same listing are serialized: two approvals, an approval and a close, a rejection and an approval, a claim and an edit. If any step matches nothing, the service throws and the whole transaction rolls back. Tests check this with real simultaneous requests and with a forced failure partway through (`server/tests/claims.test.js`, "concurrency" and "transaction rollback").

@@ -38,6 +38,15 @@ const listingSchema = new mongoose.Schema(
     // Copied from the creator's account status so Browse can hide suspended
     // users' listings without a join (R-11). Kept in sync by the admin phase.
     creatorSuspended: { type: Boolean, default: false, required: true },
+    // Claim counters, changed only inside the claim transactions (FOUND only).
+    // They live on the listing so each rule is one conditional update on this
+    // document: two requests that both write it can't both commit (NFR-D1).
+    // - claimCount: claims of any status ever made. Editing needs it to be 0 (R-4).
+    // - pendingClaimCount: claims still PENDING. Capped at MAX_PENDING_CLAIMS
+    //   (R-5), shown on My listings (FR-17), reset to 0 on approve and close.
+    claimCount: { type: Number, default: 0, min: 0 },
+    pendingClaimCount: { type: Number, default: 0, min: 0 },
+    claimedAt: { type: Date },
     closedReason: { type: String, trim: true, maxlength: 500 },
     closedAt: { type: Date },
     recoveredAt: { type: Date },

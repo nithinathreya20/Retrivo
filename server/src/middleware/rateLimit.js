@@ -54,3 +54,13 @@ export const LISTING_CREATE_RATE_LIMIT = Object.freeze({
   windowMs: 60 * 60 * 1000,
   skipFailedRequests: true,
 });
+
+/**
+ * NFR-S7, R-5: claim submissions, 20 per hour per user and 30 per hour per IP,
+ * to slow down guessing a listing's private details with many claims. Only
+ * accepted claims count, so a validation error or a 409 doesn't use them up.
+ */
+export const CLAIM_CREATE_RATE_LIMIT = Object.freeze({
+  perUser: Object.freeze({ limit: 20, windowMs: 60 * 60 * 1000, skipFailedRequests: true }),
+  perIp: Object.freeze({ limit: 30, windowMs: 60 * 60 * 1000, skipFailedRequests: true }),
+});

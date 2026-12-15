@@ -13,6 +13,13 @@ export default function ListingCard({ listing }) {
         <div className="flex flex-wrap items-center gap-2">
           <TypeBadge type={listing.type} />
           <StatusBadge status={listing.status} />
+          {/* Only the creator's listings carry this count (FR-17, R-6). */}
+          {listing.pendingClaimCount > 0 && (
+            <span className="text-xs font-medium text-amber-800">
+              {listing.pendingClaimCount} pending{' '}
+              {listing.pendingClaimCount === 1 ? 'claim' : 'claims'}
+            </span>
+          )}
         </div>
         <h2 className="mt-3 font-semibold text-slate-900">{listing.title}</h2>
         <p className="mt-1 line-clamp-2 text-sm text-slate-600">{listing.description}</p>

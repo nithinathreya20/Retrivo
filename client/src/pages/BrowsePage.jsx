@@ -4,6 +4,7 @@ import { useApiQuery } from '../lib/useApiQuery.js';
 import { useAuth } from '../auth/AuthContext.js';
 import { useReference } from '../lib/useReference.js';
 import { useDebouncedParam, withParam } from '../lib/useDebouncedParam.js';
+import { useSearchParamsUpdater } from '../lib/useSearchParamsUpdater.js';
 import { BROWSE_STATUSES, STATUS_LABEL, parsePage } from '../lib/listings.js';
 import ListingCard from '../components/ListingCard.jsx';
 import Pagination from '../components/Pagination.jsx';
@@ -24,10 +25,12 @@ const FILTER_KEYS = ['q', 'type', 'category', 'status', 'location', 'from', 'to'
  */
 export default function BrowsePage() {
   const { user } = useAuth();
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
+  // Every filter writes through this one updater, so changes never overwrite each other.
+  const updateParams = useSearchParamsUpdater();
   const { data: reference } = useReference();
-  const [keyword, setKeyword] = useDebouncedParam('q');
-  const [location, setLocation] = useDebouncedParam('location');
+  const [keyword, setKeyword] = useDebouncedParam('q', updateParams);
+  const [location, setLocation] = useDebouncedParam('location', updateParams);
   const from = searchParams.get('from') ?? '';
   const to = searchParams.get('to') ?? '';
   // Caught here rather than sent: the server would only answer 400 (FR-24).
@@ -45,7 +48,7 @@ export default function BrowsePage() {
 
   const setFilter = useCallback(
     (key, value) => {
-      setSearchParams((params) => {
+      updateParams((params) => {
         if (key !== 'page') return withParam(params, key, value); // new filters start at page 1
         const next = new URLSearchParams(params);
         if (value) next.set(key, value);
@@ -53,14 +56,14 @@ export default function BrowsePage() {
         return next;
       });
     },
-    [setSearchParams],
+    [updateParams],
   );
 
   // Enter (or the Search button) applies the typed text at once, without
   // waiting for the debounce. One URL update for both fields.
   function handleSearch(event) {
     event.preventDefault();
-    setSearchParams((params) =>
+    updateParams((params) =>
       withParam(withParam(params, 'q', keyword.trim()), 'location', location.trim()),
     );
   }
@@ -99,9 +102,10 @@ export default function BrowsePage() {
       <form
         onSubmit={handleSearch}
         role="search"
-        className="mt-6 grid gap-3 rounded-lg border border-slate-200 bg-white p-4 sm:grid-cols-2 lg:grid-cols-6"
+        // Two short filters per row even on phones, so the results start sooner.
+        className="mt-6 grid grid-cols-2 gap-3 rounded-lg border border-slate-200 bg-white p-4 lg:grid-cols-6"
       >
-        <label className="text-sm font-medium text-slate-700 sm:col-span-2">
+        <label className="col-span-2 text-sm font-medium text-slate-700">
           Keyword
           <input
             name="q"
@@ -113,7 +117,7 @@ export default function BrowsePage() {
             className={select}
           />
         </label>
-        <label className="text-sm font-medium text-slate-700 sm:col-span-2">
+        <label className="col-span-2 text-sm font-medium text-slate-700">
           Location
           <input
             name="location"
@@ -200,11 +204,11 @@ export default function BrowsePage() {
           />
         </label>
         {dateRangeError && (
-          <p role="alert" className="text-sm text-red-700 sm:col-span-2 lg:col-span-6">
+          <p role="alert" className="text-sm text-red-700 col-span-2 lg:col-span-6">
             {dateRangeError}
           </p>
         )}
-        <div className="flex flex-wrap items-end gap-2 sm:col-span-2 lg:col-span-6">
+        <div className="flex flex-wrap items-end gap-2 col-span-2 lg:col-span-6">
           <button
             type="submit"
             className="rounded-md bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700"
@@ -214,7 +218,7 @@ export default function BrowsePage() {
           {hasFilters && (
             <button
               type="button"
-              onClick={() => setSearchParams({})}
+              onClick={() => updateParams(() => new URLSearchParams())}
               className="rounded-md border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
             >
               Clear filters

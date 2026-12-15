@@ -24,11 +24,15 @@ export const listingController = {
   },
 
   async detail(req, res) {
-    const { listing, isOwner } = await listings.getListing(req.params.id, req.user);
+    const { listing, isOwner, myClaim } = await listings.getListing(req.params.id, req.user);
     res.json({
       data: {
         listing: isOwner ? toOwnerListing(listing) : toPublicListing(listing),
-        viewer: { isOwner },
+        // myClaim: the viewer's own claim on this listing, id and status only (FR-27).
+        viewer: {
+          isOwner,
+          myClaim: myClaim ? { id: String(myClaim._id), status: myClaim.status } : null,
+        },
       },
     });
   },

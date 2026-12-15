@@ -59,6 +59,12 @@ function NavLinks() {
           <NavLink to="/me/listings" className={linkClass}>
             My listings
           </NavLink>
+          <NavLink to="/me/reviews" className={linkClass}>
+            Claims to review
+          </NavLink>
+          <NavLink to="/me/claims" className={linkClass}>
+            My claims
+          </NavLink>
         </>
       )}
       {user.role === 'ADMIN' && (
@@ -91,14 +97,28 @@ export default function Layout() {
   return (
     <div className="flex min-h-screen flex-col">
       <header className="border-b border-slate-200 bg-white">
-        <nav className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3">
+        <a
+          href="#main"
+          className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-10 focus:rounded-md focus:bg-white focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:text-indigo-700 focus:shadow"
+        >
+          Skip to main content
+        </a>
+        {/* Wraps on narrow screens so the links drop below the logo instead of squeezing it. */}
+        <nav
+          aria-label="Main"
+          className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3"
+        >
           <Link to="/" className="text-xl font-bold tracking-tight text-indigo-600">
             Retrivo
           </Link>
           <NavLinks />
         </nav>
       </header>
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8">
+      <main
+        id="main"
+        tabIndex={-1}
+        className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 focus:outline-none"
+      >
         <Outlet />
       </main>
       <footer className="border-t border-slate-200 py-4 text-center text-sm text-slate-500">

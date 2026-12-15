@@ -232,12 +232,12 @@ describe('privacy of public responses (FR-12, NFR-P5)', () => {
 
     const asOther = await as(other).get(`/api/listings/${listing.id}`);
     expect(asOther.status).toBe(200);
-    expect(asOther.body.data.viewer).toEqual({ isOwner: false });
+    expect(asOther.body.data.viewer).toEqual({ isOwner: false, myClaim: null });
     expectNoPrivateData(asOther.body);
 
     const asCreator = await as(finder).get(`/api/listings/${listing.id}`);
     expect(asCreator.status).toBe(200);
-    expect(asCreator.body.data.viewer).toEqual({ isOwner: true });
+    expect(asCreator.body.data.viewer).toEqual({ isOwner: true, myClaim: null });
     expectNoPrivateData(asCreator.body);
   });
 
@@ -622,7 +622,7 @@ describe('closing and recovering (FR-14 to FR-16)', () => {
   it('requires a reason to close a CLAIMED listing (R-3)', async () => {
     const { cookie } = await makeUser();
     const listing = await createListing(cookie);
-    // CLAIMED is reached through claim approval (Phase 3); set it directly here.
+    // CLAIMED is normally reached by approving a claim (claims.test.js); set it directly here.
     await Listing.updateOne({ _id: listing.id }, { status: 'CLAIMED' });
 
     const missing = await as(cookie).post(`/api/listings/${listing.id}/close`, {});

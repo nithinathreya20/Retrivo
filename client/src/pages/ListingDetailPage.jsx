@@ -9,17 +9,22 @@ import Spinner from '../components/Spinner.jsx';
 import ErrorState from '../components/ErrorState.jsx';
 import Alert from '../components/Alert.jsx';
 import TextField from '../components/TextField.jsx';
+import ClaimForm from '../components/ClaimForm.jsx';
+import ClaimReview from '../components/ClaimReview.jsx';
+import MyClaimPanel from '../components/MyClaimPanel.jsx';
 import NotFoundPage from './NotFoundPage.jsx';
+import { useFocusOnMount } from '../lib/useFocusOnMount.js';
 
 /**
  * Listing detail (FR-26, FR-27). Everyone sees the public fields and never the
  * reporter (A4). The creator also gets the owner panel: private details,
- * fetched from the creator-only endpoint, and the edit/close/recover actions.
+ * fetched from the creator-only endpoint, the claims next to them, and the
+ * edit/close/recover actions. Other users get the claim form or their own claim.
  */
 export default function ListingDetailPage() {
   const { id } = useParams();
   const { user } = useAuth();
-  const { status, listing, isOwner, error, reload } = useListing(id);
+  const { status, listing, isOwner, myClaim, error, reload } = useListing(id);
 
   if (status === 'loading') return <Spinner label="Loading listing…" />;
   if (status === 'not-found') return <NotFoundPage />;
@@ -68,7 +73,12 @@ export default function ListingDetailPage() {
       {isOwner ? (
         <OwnerPanel listing={listing} onChanged={reload} />
       ) : (
-        <VisitorNote listing={listing} canReport={user.role === 'USER'} />
+        <>
+          <VisitorNote listing={listing} canReport={user.role === 'USER'} />
+          {user.role === 'USER' && listing.type === 'FOUND' && (
+            <ClaimSection listing={listing} myClaim={myClaim} onChanged={reload} />
+          )}
+        </>
       )}
     </article>
   );
@@ -95,8 +105,47 @@ function VisitorNote({ listing, canReport }) {
       </p>
     );
   }
-  // FOUND listings get the claim form in Phase 3 (FR-27); no placeholder button until then.
   return null;
+}
+
+/**
+ * FR-27 for a FOUND listing someone else created: the viewer's own claim if
+ * they have one, otherwise the claim button while the listing is Open.
+ * Admins never see this (R-2).
+ */
+function ClaimSection({ listing, myClaim, onChanged }) {
+  const [claiming, setClaiming] = useState(false);
+
+  if (myClaim) return <MyClaimPanel claimId={myClaim.id} onChanged={onChanged} />;
+  if (listing.status !== 'OPEN') {
+    return (
+      <p className="mt-6 rounded-lg border border-slate-200 bg-white p-4 text-sm text-slate-700">
+        This item is no longer accepting claims.
+      </p>
+    );
+  }
+  if (claiming) {
+    return (
+      <div className="mt-6">
+        <ClaimForm listing={listing} onSubmitted={onChanged} onCancel={() => setClaiming(false)} />
+      </div>
+    );
+  }
+  return (
+    <div className="mt-6 rounded-lg border border-slate-200 bg-white p-4">
+      <p className="text-sm text-slate-700">
+        Is this yours? Describe something only the owner would know, and the finder will compare it
+        with their private notes.
+      </p>
+      <button
+        type="button"
+        onClick={() => setClaiming(true)}
+        className="mt-3 rounded-md bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700"
+      >
+        This is mine. Claim it
+      </button>
+    </div>
+  );
 }
 
 function OwnerPanel({ listing, onChanged }) {
@@ -104,7 +153,9 @@ function OwnerPanel({ listing, onChanged }) {
   const priv = usePrivateDetails(listing.id, isFound);
   const [action, setAction] = useState(null); // 'close' | 'recover' | null
 
-  const canEdit = listing.status === 'OPEN';
+  // R-4: no edits once any claim exists, so private details can't be changed to match one.
+  const editLocked = listing.status === 'OPEN' && listing.claimCount > 0;
+  const canEdit = listing.status === 'OPEN' && !editLocked;
   const canClose = listing.status === 'OPEN' || listing.status === 'CLAIMED';
   const canRecover =
     (listing.type === 'LOST' && listing.status === 'OPEN') ||
@@ -142,6 +193,15 @@ function OwnerPanel({ listing, onChanged }) {
             </p>
           )}
         </div>
+      )}
+
+      {isFound && <ClaimReview listing={listing} onChanged={onChanged} />}
+
+      {editLocked && (
+        <p className="text-sm text-slate-600">
+          Editing is locked because this listing has received claims, so its details can&apos;t be
+          changed to match one.
+        </p>
       )}
 
       {(canEdit || canClose || canRecover) && !action && (
@@ -191,6 +251,7 @@ function CloseForm({ listing, onDone, onCancel }) {
   const [error, setError] = useState(null);
   const [fieldError, setFieldError] = useState(null);
   const [busy, setBusy] = useState(false);
+  const headingRef = useFocusOnMount();
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -217,10 +278,16 @@ function CloseForm({ listing, onDone, onCancel }) {
       noValidate
       className="space-y-3 rounded-lg border border-red-200 bg-white p-4"
     >
-      <h3 className="font-semibold">Close this listing?</h3>
+      <h3 ref={headingRef} tabIndex={-1} className="font-semibold focus:outline-none">
+        Close this listing?
+      </h3>
       <p className="text-sm text-slate-600">
         It will disappear from Browse. You&apos;ll still see it in My listings. This can&apos;t be
         undone.
+        {listing.pendingClaimCount > 0 &&
+          ` Its ${listing.pendingClaimCount} pending ${
+            listing.pendingClaimCount === 1 ? 'claim' : 'claims'
+          } will be cancelled.`}
       </p>
       <Alert>{error}</Alert>
       <TextField
@@ -258,6 +325,7 @@ function CloseForm({ listing, onDone, onCancel }) {
 function RecoverConfirm({ listing, onDone, onCancel }) {
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
+  const headingRef = useFocusOnMount();
 
   async function confirm() {
     setBusy(true);
@@ -273,7 +341,9 @@ function RecoverConfirm({ listing, onDone, onCancel }) {
 
   return (
     <div className="space-y-3 rounded-lg border border-indigo-200 bg-white p-4">
-      <h3 className="font-semibold">Mark as recovered?</h3>
+      <h3 ref={headingRef} tabIndex={-1} className="font-semibold focus:outline-none">
+        Mark as recovered?
+      </h3>
       <p className="text-sm text-slate-600">
         {listing.type === 'LOST'
           ? 'Do this once you have your item back.'

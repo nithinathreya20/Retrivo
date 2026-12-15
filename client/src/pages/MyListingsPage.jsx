@@ -6,7 +6,7 @@ import Pagination from '../components/Pagination.jsx';
 import Spinner from '../components/Spinner.jsx';
 import ErrorState from '../components/ErrorState.jsx';
 
-/** My listings (FR-17): every status, newest first. Pending-claim counts arrive with claims (Phase 3). */
+/** My listings (FR-17): every status, newest first, with pending-claim counts on FOUND cards (R-6). */
 export default function MyListingsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const page = parsePage(searchParams.get('page')); // invalid values ignored (IM-4)
@@ -22,12 +22,20 @@ export default function MyListingsPage() {
     <section>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <h1 className="text-2xl font-semibold tracking-tight">My listings</h1>
-        <Link
-          to="/listings/new"
-          className="rounded-md bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700"
-        >
-          Report an item
-        </Link>
+        <div className="flex flex-wrap gap-3">
+          <Link
+            to="/me/reviews"
+            className="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+          >
+            Claims to review
+          </Link>
+          <Link
+            to="/listings/new"
+            className="rounded-md bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700"
+          >
+            Report an item
+          </Link>
+        </div>
       </div>
 
       <div className="mt-6" aria-live="polite">

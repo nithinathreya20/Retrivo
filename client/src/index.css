@@ -1,1 +1,13 @@
 @import 'tailwindcss';
+
+/*
+ * One visible keyboard focus style for every link and button (NFR-U2). Shown
+ * only for keyboard focus (:focus-visible), not on mouse clicks. Inputs keep
+ * their own ring: their focus:outline-none utility wins over this base rule.
+ */
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--color-indigo-600);
+    outline-offset: 2px;
+  }
+}

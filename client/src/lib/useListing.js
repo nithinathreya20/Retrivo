@@ -11,6 +11,8 @@ export function useListing(id) {
     status: notFound ? 'not-found' : query.status,
     listing: query.data?.listing ?? null,
     isOwner: query.data?.viewer.isOwner ?? false,
+    // The viewer's own claim on this listing ({ id, status }) or null (FR-27).
+    myClaim: query.data?.viewer.myClaim ?? null,
     error: query.error,
     reload: query.reload,
   };

@@ -6,10 +6,12 @@ import { testConfig } from './helpers.js';
 const app = createApp(testConfig());
 
 describe('GET /api/health', () => {
-  it('returns ok and reports the database as disconnected when no DB is connected', async () => {
+  it('answers 503 when no database is connected, so monitors see the outage (AR-2)', async () => {
     const res = await request(app).get('/api/health');
-    expect(res.status).toBe(200);
-    expect(res.body).toEqual({ data: { status: 'ok', database: 'disconnected' } });
+    expect(res.status).toBe(503);
+    expect(res.body).toEqual({
+      error: { code: 'DATABASE_UNAVAILABLE', message: 'The database is not connected' },
+    });
   });
 
   it('sets security headers and hides x-powered-by', async () => {

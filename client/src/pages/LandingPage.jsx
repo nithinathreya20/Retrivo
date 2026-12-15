@@ -49,7 +49,9 @@ function ApiStatusBadge() {
       .get('/health', { signal: controller.signal })
       .then((data) => setStatus(data.database === 'connected' ? 'ok' : 'no-db'))
       .catch((err) => {
-        if (err.name !== 'AbortError') setStatus('down');
+        if (err.name === 'AbortError') return;
+        // The health check answers 503 DATABASE_UNAVAILABLE when the API is up but the DB isn't.
+        setStatus(err.code === 'DATABASE_UNAVAILABLE' ? 'no-db' : 'down');
       });
     return () => controller.abort();
   }, []);

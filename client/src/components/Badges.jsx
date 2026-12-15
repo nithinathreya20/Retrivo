@@ -1,4 +1,5 @@
 import { STATUS_LABEL, TYPE_LABEL } from '../lib/listings.js';
+import { CLAIM_STATUS_LABEL } from '../lib/claims.js';
 
 const STATUS_TONE = {
   OPEN: 'bg-emerald-50 text-emerald-800 ring-emerald-200',
@@ -26,4 +27,21 @@ export function TypeBadge({ type }) {
       ? 'bg-sky-50 text-sky-800 ring-sky-200'
       : 'bg-rose-50 text-rose-800 ring-rose-200';
   return <span className={`${base} ${tone}`}>{TYPE_LABEL[type] ?? type}</span>;
+}
+
+const CLAIM_TONE = {
+  PENDING: 'bg-amber-50 text-amber-800 ring-amber-200',
+  APPROVED: 'bg-emerald-50 text-emerald-800 ring-emerald-200',
+  REJECTED: 'bg-red-50 text-red-800 ring-red-200',
+  WITHDRAWN: 'bg-slate-100 text-slate-700 ring-slate-300',
+  CANCELLED: 'bg-slate-100 text-slate-700 ring-slate-300',
+};
+
+/** Claim status, written out in words with "Claim" so it isn't confused with the listing's (FR-63). */
+export function ClaimStatusBadge({ status }) {
+  return (
+    <span className={`${base} ${CLAIM_TONE[status] ?? CLAIM_TONE.CANCELLED}`}>
+      Claim {(CLAIM_STATUS_LABEL[status] ?? status).toLowerCase()}
+    </span>
+  );
 }

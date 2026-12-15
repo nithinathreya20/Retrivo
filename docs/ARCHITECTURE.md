@@ -1,6 +1,6 @@
 # Retrivo: Architecture
 
-Status: describes the code as implemented through **Phase 2** (scaffold, authentication, reference data, listings). Collections and indexes are in [DATABASE.md](./DATABASE.md). Planned parts are marked as planned. Requirement IDs refer to [PRD.md](./PRD.md); endpoint details are in [API_DOCUMENTATION.md](./API_DOCUMENTATION.md).
+Status: describes the code as implemented so far: scaffold, authentication, reference data, listings, search and discovery, and **claims**. Activity feeds and admin features are planned. Collections and indexes are in [DATABASE.md](./DATABASE.md). Planned parts are marked as planned. Requirement IDs refer to [PRD.md](./PRD.md); endpoint details are in [API_DOCUMENTATION.md](./API_DOCUMENTATION.md).
 
 ---
 
@@ -21,13 +21,13 @@ Browser ──► Vite dev server (localhost:5173) ──/api proxy──► Exp
 
 | Layer | Folder | Responsibility | Example |
 |---|---|---|---|
-| Routes | `src/routes/` | URL + method → middleware chain → controller | `auth.routes.js`, `listing.routes.js` |
+| Routes | `src/routes/` | URL + method → middleware chain → controller | `auth.routes.js`, `listing.routes.js`, `claim.routes.js` |
 | Middleware | `src/middleware/` | Cross-cutting checks: auth, validation, origin, rate limits, errors | `auth.js`, `validate.js` |
-| Validators | `src/validators/` | Zod schemas for request bodies and query strings | `auth.schemas.js`, `listing.schemas.js` |
+| Validators | `src/validators/` | Zod schemas for request bodies and query strings | `auth.schemas.js`, `listing.schemas.js`, `claim.schemas.js` |
 | Controllers | `src/controllers/` | Read validated input, call a service, set cookies, send `{ data }` | `auth.controller.js` |
-| Services | `src/services/` | Business rules and all database access; no `req`/`res` | `auth.service.js`, `listing.service.js`, `activity.service.js` |
-| Models | `src/models/` | Mongoose schemas and indexes | `User.js`, `Listing.js`, `ActivityLog.js` |
-| Serializers | `src/serializers/` | Explicit allowlists of fields that may leave the API | `user.serializer.js`, `listing.serializer.js` |
+| Services | `src/services/` | Business rules and all database access; no `req`/`res` | `auth.service.js`, `listing.service.js`, `claim.service.js`, `activity.service.js` |
+| Models | `src/models/` | Mongoose schemas and indexes | `User.js`, `Listing.js`, `Claim.js`, `ActivityLog.js` |
+| Serializers | `src/serializers/` | Explicit allowlists of fields that may leave the API | `user.serializer.js`, `listing.serializer.js`, `claim.serializer.js` |
 | Config | `src/config/` | Environment validation; reference data | `env.js`, `referenceData.js` |
 | DB | `src/db/` | Connection, replica-set check, `withTransaction` | `transaction.js` |
 | Utils | `src/utils/` | `AppError`, auth cookie and JWT helpers, ObjectId check | `authCookie.js`, `objectId.js` |
@@ -43,7 +43,7 @@ Order in `createApp` (each request passes through these in turn):
 3. `express.json({ limit: '10kb' })`, then `cookie-parser`.
 4. `morgan` request logging (method, URL, status, time only; never bodies or cookies; off in tests).
 5. **Origin check** on `/api`: POST/PUT/PATCH/DELETE with an `Origin` header other than `CLIENT_ORIGIN` → 403 `BAD_ORIGIN`.
-6. Routers: `/api/health`, `/api/reference`, `/api/auth`, `/api/listings` (every listing route behind `requireAuth`).
+6. Routers: `/api/health`, `/api/reference`, `/api/auth`, `/api/listings` and `/api/claims` (every listing and claim route behind `requireAuth`).
 7. `/api` 404 handler, then the **central error handler**.
 
 Express 5 forwards rejected promises from async handlers to the error handler, so controllers have no `try/catch`.
@@ -52,7 +52,8 @@ Express 5 forwards rejected promises from async handlers to the error handler, s
 
 - Success: `{ "data": ... }`. `204 No Content` (logout) has no body.
 - Error: `{ "error": { "code", "message", "details"? } }`. Validation errors put per-field messages in `details.fields`.
-- Expected errors are `AppError`s with a status and a stable `code`. Malformed JSON → 400, oversized body → 413. Other client errors that Express or its body parser marks as safe to show (`err.expose` with a 4xx status, e.g. an unsupported charset → 415) keep their status. Anything else → 500 `INTERNAL_ERROR`, with a generic message in production (NFR-S10).
+- Expected errors are `AppError`s with a status and a stable `code`. Malformed JSON → 400, oversized body → 413. Other client errors that Express or its body parser marks as safe to show (`err.expose` with a 4xx status, e.g. an unsupported charset → 415) keep their status. A database outage (the driver's `MongoServerSelectionError`, `MongoNetworkError`, `MongoNotConnectedError` or `MongoTopologyClosedError`) → 503 `SERVICE_UNAVAILABLE` with a fixed message, never the driver's text (which names hosts and ports), logged as one line. Anything else → 500 `INTERNAL_ERROR`, with a generic message in production (NFR-S10).
+- `GET /api/health` answers 503 `DATABASE_UNAVAILABLE` while Mongoose isn't connected, instead of a 200 that says "disconnected" (Code0 finding AR-2).
 - The client branches on `code`, not just the status (FR-65).
 
 ### 2.4 Configuration
@@ -61,10 +62,10 @@ Express 5 forwards rejected promises from async handlers to the error handler, s
 
 ### 2.5 Database
 
-- **MongoDB as a single-node replica set** locally. Later phases use transactions (claim approval, closing, removal), which MongoDB only allows on a replica set. `connectDB` runs `hello` after connecting and refuses to start against a standalone server (`assertReplicaSet`).
+- **MongoDB as a single-node replica set** locally. Listing and claim changes use transactions (§5.4), which MongoDB only allows on a replica set. `connectDB` runs `hello` after connecting and refuses to start against a standalone server (`assertReplicaSet`).
 - `strictQuery` is on: filter keys that aren't in the schema are dropped (NFR-S8).
 - **User** (implemented): `name`, `email` (trimmed, lowercase, unique index), `passwordHash` (`select: false`), `role` (`USER` | `ADMIN`), `status` (`ACTIVE` | `SUSPENDED`), `suspendedReason`, timestamps.
-- Listing, Claim and ActivityLog: planned (PRD §6).
+- **Listing**, **Claim** and **ActivityLog**: fields, visibility and indexes in [DATABASE.md](./DATABASE.md).
 
 ### 2.6 Reference data
 
@@ -141,29 +142,102 @@ Private details are kept out of responses by four layers: `select: false` on the
 
 ### 4.3 State changes
 
-Create, edit, close and recover each run in one transaction with their activity entry. Status changes are conditional updates on the expected current status, so of two simultaneous requests one succeeds and the other gets 409. Allowed transitions follow PRD §6: LOST `OPEN → RECOVERED`, FOUND `CLAIMED → RECOVERED`, `OPEN → CLOSED`, `CLAIMED → CLOSED` (reason required). Edits are allowed only while `OPEN`; R-4's "and no claims yet" is added with claims in Phase 3.
+Create, edit, close and recover each run in one transaction with their activity entry. Status changes are conditional updates on the expected current status, so of two simultaneous requests one succeeds and the other gets 409. Allowed transitions follow PRD §6: LOST `OPEN → RECOVERED`, FOUND `CLAIMED → RECOVERED`, `OPEN → CLOSED`, `CLAIMED → CLOSED` (reason required). Edits are allowed only while `OPEN` **and before any claim exists** (R-4). Closing also cancels pending claims (§5).
 
 ### 4.4 Query validation
 
 `validateQuery` parses `req.query` with Zod and stores the result on `req.validatedQuery` (Express 5's `req.query` is read-only). Every parameter must be a single string: a repeated key arrives as an array and fails. Express 5's simple query parser doesn't build nested objects, so `type[$ne]=x` arrives as a literal key, which is stripped. Search text is regex-escaped before use.
 
-## 5. Client
+## 5. Claims
 
-### 5.1 Structure
+A claim is how an owner gets a FOUND item back without the finder publishing anything identifying. Code: `routes/claim.routes.js` (plus the two claim routes in `listing.routes.js`), `controllers/claim.controller.js`, `services/claim.service.js`, `serializers/claim.serializer.js`, `validators/claim.schemas.js`, `models/Claim.js`.
+
+### 5.1 Lifecycle
+
+```
+                 approve (creator)            recover (creator)
+OPEN listing ─────────────────────────► CLAIMED ─────────────────► RECOVERED
+   │  claims: PENDING ──► APPROVED            │
+   │          PENDING ──► REJECTED  (creator, or automatically when another claim is approved)
+   │          PENDING ──► WITHDRAWN (claimant)
+   │          PENDING ──► CANCELLED (the creator closes the listing)
+   └──► CLOSED (creator)                      └──► CLOSED (creator, reason required; the APPROVED claim stays APPROVED)
+```
+
+- Only `OPEN` **FOUND** listings accept claims; LOST listings are notices (A1).
+- One claim per user per listing, ever (A8): a withdrawn or rejected claim can't be resubmitted, so details can't be guessed by retrying.
+- At most 10 `PENDING` claims per listing (R-5), and 20 accepted claims per user and 30 per IP per hour (NFR-S7).
+- Every status except `PENDING` is final. Pending claims only ever exist on `OPEN` listings: approving or closing clears them in the same transaction.
+- Approval makes the listing **CLAIMED**, not resolved: the finder marks it RECOVERED after the handover (FR-16).
+
+### 5.2 Authorization rules
+
+| Action | Who | Everyone else |
+|---|---|---|
+| Submit | Any USER, on someone else's `OPEN` FOUND listing | 403 own listing or admin (R-2); 409 LOST or not open; 404 if the listing isn't visible |
+| Review panel (claims + private details) | The listing creator | 404, claimants and admins included |
+| Read one claim | Its claimant (claimant view) and the listing creator (creator view) | 404, admins included |
+| Approve, reject | The listing creator | 403 for the claimant (they can see the claim); 404 for anyone else, admins included |
+| Withdraw | The claimant | 404 |
+| My claims / Claims to review | The session user's own claims / claims on their own listings | (always scoped by the query) |
+
+Ownership is part of each query (`{ claimant: user }`, `{ listingOwner: user }`, `{ createdBy: user }`), as for listings. Admins are moderators only: they never see claim text and can't decide claims (A9). Their moderation views arrive with the admin phase.
+
+### 5.3 Privacy boundaries
+
+| Data | Claimant | Listing creator | Other users | Admins |
+|---|---|---|---|---|
+| Listing private details | never | review panel only | never | never |
+| Claim text (identifying details, additional info) | own claim | every claim on their listing | never | never |
+| Rejection note | own claim | yes | never | never |
+| Handover instructions | own **approved** claim while the listing is `CLAIMED`/`RECOVERED` | yes (they wrote them) | never | never |
+| Names and emails | the finder's, under the same condition | the **approved** claimant's, under the same condition | never | (admin phase: identities for moderation only) |
+
+Enforced in layers, as for listings: the private claim fields are `select: false`; only claim-scoped service functions select them; the claimant and creator serializers are separate allowlists, and neither includes a user id; contacts are loaded only when `canSeeContacts(listing, claim)` is true; activity entries hold ids, the public title and a fixed cause code, never text. Claim text travels only in POST bodies and JSON responses, never in URLs, so it can't end up in request logs or browser history. Why claim text is access-controlled plaintext rather than hashed: [DATABASE.md §3](./DATABASE.md#3-public-and-private-data).
+
+### 5.4 Atomic approval and MongoDB transactions
+
+Approval is one transaction (`withTransaction` → `mongoose.connection.transaction`), A7:
+
+1. The claimant must not be suspended (R-11).
+2. **Listing**: `findOneAndUpdate({ _id, createdBy: you, status: OPEN } → { status: CLAIMED, claimedAt, pendingClaimCount: 0 })`.
+3. **Claim**: `findOneAndUpdate({ _id, listing, status: PENDING } → { status: APPROVED, handoverInstructions, decidedBy, decidedAt })`.
+4. **Competing claims**: every other `PENDING` claim on the listing → `REJECTED` with the note "Another claim was approved".
+5. **Audit**: `CLAIM_APPROVED`, plus a `CLAIM_REJECTED` entry (cause `ANOTHER_CLAIM_APPROVED`) per competitor.
+
+If step 2 or 3 matches nothing, the service throws 409 and MongoDB discards every write in the transaction. Any other failure (e.g. the audit insert) rolls back the same way and returns 500.
+
+**Why two simultaneous approvals can't both succeed.** Both transactions write the same listing document in step 2. MongoDB detects the write conflict and aborts one of them; the driver retries the aborted one from the start. On the retry, step 2's filter `status: OPEN` no longer matches (and its claim was already rejected in step 4 of the winner), so it fails with 409. The listing write works as a row-level lock, with no explicit lock or version field. The same applies to approve against close, approve against reject, and a claim against an edit: each writes the listing document (DATABASE.md §4.1).
+
+**Requirements.** Transactions need a replica set. Development uses a single-node replica set, tests use `MongoMemoryReplSet`, and the server refuses to start on a standalone `mongod`. There is deliberately **no fallback** to sequential writes without a transaction: a missing replica set is a startup error, not a silent downgrade. Retries are only the driver's automatic retry of transient transaction errors; the conditions are re-checked on every attempt, so a retry can never apply a stale decision.
+
+### 5.5 Competing claims
+
+- On approval, all other pending claims are rejected in the same transaction, with the system note "Another claim was approved", which each claimant sees in My claims.
+- Approving or rejecting a claim that is no longer `PENDING` (decided, withdrawn, cancelled, or rejected by a competing approval) returns 409.
+- Closing a listing cancels its pending claims; an approved claim stays `APPROVED` (R-3), but its claimant no longer sees the handover details or the finder's contact (R-10).
+- A suspended claimant's claim can't be approved; it stays pending and the finder can reject it (R-11).
+
+## 6. Client
+
+### 6.1 Structure
 
 | Path | Purpose |
 |---|---|
 | `src/lib/api.js` | `fetch` wrapper: `credentials: 'include'`, unwraps `{ data }`, throws `ApiError` with `code`, `details.fields`; notifies one listener on `UNAUTHORIZED` / `ACCOUNT_SUSPENDED` |
 | `src/lib/validation.js` | Client-side auth form checks mirroring the server rules; `safeNextPath` |
 | `src/lib/listings.js` | Listing labels, client-side listing checks, payload building, changed-field diff for edits |
+| `src/lib/claims.js` | Claim status labels and client-side checks for the claim, approve and reject forms |
+| `src/lib/useSearchParamsUpdater.js` | Browse's single writer for the URL query string: each update builds on the previous one even before a re-render |
+| `src/lib/useFocusOnMount.js` | Moves keyboard focus into a confirmation or form that replaces the button that opened it |
 | `src/lib/useApiQuery.js` | GET with loading/ready/error state; `useListing`, `usePrivateDetails` and `useReference` build on it |
 | `src/auth/AuthContext.js`, `AuthProvider.jsx` | Session state and `login`, `register`, `logout` |
 | `src/auth/guards.jsx` | `RequireAuth` (optionally with `roles`) and `PublicOnly` route guards |
 | `src/routes.jsx` | Route table, shared by the browser router and tests |
-| `src/components/` | `Layout` (role-aware nav), `TextField` (input/textarea/select), `Alert`, `Spinner`, `AuthCard`, `ListingForm`, `ListingCard`, `Badges`, `Pagination`, `ErrorState` |
-| `src/pages/` | Landing, Login, Register, Browse, Report (`/listings/new`), Listing detail, Edit listing, My listings, Admin (placeholder), 404 |
+| `src/components/` | `Layout` (role-aware nav), `TextField` (input/textarea/select), `Alert`, `Spinner`, `AuthCard`, `ListingForm`, `ListingCard`, `Badges` (listing and claim status), `Pagination`, `ErrorState`, `ConfirmPanel`, `ClaimForm`, `MyClaimPanel`, `ClaimReview`, `HandoverDetails` |
+| `src/pages/` | Landing, Login, Register, Browse, Report (`/listings/new`), Listing detail, Edit listing, My listings, My claims (`/me/claims`), Claims to review (`/me/reviews`), Admin (placeholder), 404 |
 
-### 5.2 Session lifecycle
+### 6.2 Session lifecycle
 
 1. On startup `AuthProvider` calls `GET /api/auth/me`. The browser attaches the cookie automatically. Status is `loading` until it answers: 200 → `authenticated`, 401 → `anonymous`. This is how login survives a page refresh without any token in JavaScript.
 2. While `loading`, protected routes show a spinner instead of redirecting, so a refresh doesn't bounce a signed-in user to `/login`.
@@ -171,25 +245,47 @@ Create, edit, close and recover each run in one transaction with their activity 
 4. If any API call returns `UNAUTHORIZED` or `ACCOUNT_SUSPENDED`, the session is cleared and the login page explains why. A plain 403 `FORBIDDEN` does **not** log the user out (R-8). The auth calls themselves (`/auth/me`, login, register, logout) are excluded via a `quiet` flag, because their errors are expected answers.
 5. Logout calls `POST /api/auth/logout`. Only the server can delete the HTTP-only cookie, so local state is cleared only after `204` (or `401`, meaning there was no session). On any other failure the user stays logged in and the nav shows "Logout failed. You are still logged in."
 
-### 5.3 Listing pages
+### 6.3 Listing pages
 
 - **Browse** keeps every filter and the page number in the URL query string (FR-25), so a search can be bookmarked and Back works. The server does all filtering and paging. An invalid `page` in the URL is ignored rather than sent (`parsePage`), and a bookmarked page that is now past the end redirects to the last page. Browse and My listings both do this.
 - **Requests on Browse.** One request per URL change. Keyword and location are bound to the URL through `useDebouncedParam`: the URL (and so the request) updates 400 ms after typing stops, replacing the history entry so Back skips keystrokes; Enter applies at once. Selects and dates apply immediately. Every change except paging goes back to page 1. The input follows the URL when it changes elsewhere (Back, Clear filters).
+- **No lost filters.** Every filter, the debounced keyword and location, Clear filters and paging write through one `useSearchParamsUpdater`. React Router's `setSearchParams(fn)` passes `fn` the params from the last *render*, so two writes before a re-render (two quick changes, or a select change meeting the debounced keyword write) would otherwise drop the first. The updater keeps the last params written until the URL catches up (found by the browser end-to-end run, TESTING.md §4).
 - **No outdated results.** `useApiQuery` aborts the previous request when the URL changes and drops any answer that still arrives for it, so a slow old search can't replace newer results.
 - A reversed date range is caught in the page and never sent. An invalid bookmarked parameter shows the server's message for that field (e.g. "type must be LOST or FOUND").
 - **Report** (`/listings/new?type=LOST|FOUND`) shows the public fields, and for FOUND a separately styled private section with guidance on what belongs where (FR-11). Switching type remounts the form, so private details typed for FOUND never reach a LOST request.
-- **Detail** shows public fields to everyone and "Reported by a Retrivo user" (A4). Only when the server answers `viewer.isOwner: true` does the page request `/private` and show the owner panel (private details, Edit, Close, Mark as recovered). The server still checks ownership on every one of those calls.
+- **Detail** shows public fields to everyone and "Reported by a Retrivo user" (A4). Only when the server answers `viewer.isOwner: true` does the page request `/private` and the claim review panel and show the owner panel (private details, claims, Edit, Close, Mark as recovered). The server still checks ownership on every one of those calls. Edit is hidden once the listing has any claim (R-4).
 - **Edit** sends only the fields that changed (PATCH).
 - Every data view has loading, empty and error (with retry) states (FR-61). A 404 from the API shows the 404 page (FR-64).
 - Report and My listings are USER-only routes; admins don't see those links (R-2).
 
+### 6.4 Claim pages
+
+- **Claiming.** On someone else's `OPEN` FOUND listing a USER sees "This is mine. Claim it", which opens `ClaimForm`. After submitting, or on a later visit (`viewer.myClaim`), the page shows `MyClaimPanel` instead: their own text, the claim status, the rejection note, the handover details once approved, and Withdraw with a confirmation. Admins and LOST listings get no claim button.
+- **Reviewing.** The owner panel of a FOUND listing shows `ClaimReview`: one card per claim with the private details and the claimant's description side by side. Approve and Reject open an inline `ConfirmPanel`. Approve requires handover instructions and warns how many other pending claims it will reject. While a decision is being sent, its buttons are disabled, so a double click sends one request. A 409 (someone else changed it first) shows the server's message in place.
+- **My claims** lists each claim with the listing summary (linked only if it can still be opened), status, note and handover details. **Claims to review** lists pending claims on the user's listings, without claim text, each linking to the listing's review panel. **My listings** shows a pending-claim count on each card.
+- Claim text is sent only in POST bodies and kept in component state; nothing claim-related goes into the URL.
+
+### 6.5 Accessibility and layout
+
+- One visible keyboard focus style: a 2 px indigo outline on `:focus-visible` for every link and button (`index.css`); inputs keep their focus ring.
+- A "Skip to main content" link is the first Tab stop; `<main id="main">` is its target.
+- When a button is replaced by what it opens (claim form, approve/reject/withdraw/close/recover confirmations), focus moves to the new form's heading (`useFocusOnMount`), so keyboard and screen-reader users aren't dropped at the top of the page.
+- "Review" in Claims to review links to `/listings/:id#claims`. The section only exists once claims load, so `ClaimReview` scrolls to and focuses its heading itself.
+- The Lost/Found choice on Report is a radio group with one Tab stop and arrow keys.
+- Status is always written out in badges, never shown by colour alone.
+- The nav wraps below the logo on narrow screens; on phones Browse puts two short filters per row. Checked with no horizontal scrolling at 390 px (TESTING.md §4).
+
 Route guards and hidden nav links only shape navigation. Every permission is enforced by the server (NFR-S4).
 
-## 6. Testing
+## 7. Testing
+
+The full test inventory, the latest results, the browser end-to-end run and the manual checks still needed are in [TESTING.md](./TESTING.md).
 
 | Suite | Tools | What it covers |
 |---|---|---|
-| `server/tests/*.test.js` | Vitest, Supertest, `MongoMemoryReplSet` | Env validation, replica-set check, app security headers/CORS/errors, full auth API (register, login, logout, me, tokens, suspension, roles, origin check, rate limit), admin seed, listings (create/validation, mass assignment, privacy of every response, private endpoint access, ownership, filters, pagination, NoSQL-style query input, state transitions, simultaneous closes, create rate limit), search and discovery against a fixed data set (`search.test.js`: title/description/location keyword, case and partial matching, private details never matched, every filter alone and combined, date range, both sorts and the `_id` tie-break, page metadata, every invalid parameter) |
-| `client/src/**/*.test.{js,jsx}` | Vitest, jsdom, React Testing Library, mocked `fetch` | Session restore and loading state, protected and role-restricted routes, nav by role, login/register validation and server errors, safe `next`, logout, session-ending error codes, Browse filters in the URL, debounced search (one request per word), page reset, inputs following the URL, date range, outdated responses ignored, server field messages, past-the-end and invalid pages, pagination, error/empty states, report form validation and payload, private details only for the owner, edit diff, close flow, nav by role |
+| `server/tests/*.test.js` | Vitest, Supertest, `MongoMemoryReplSet` | Env validation, replica-set check, app security headers/CORS/errors, full auth API (register, login, logout, me, tokens, suspension, roles, origin check, rate limit), admin seed, listings (create/validation, mass assignment, privacy of every response, private endpoint access, ownership, filters, pagination, NoSQL-style query input, state transitions, simultaneous closes, create rate limit), search and discovery against a fixed data set (`search.test.js`: title/description/location keyword, case and partial matching, private details never matched, every filter alone and combined, date range, both sorts and the `_id` tie-break, page metadata, every invalid parameter), claims (`claims.test.js`: submit rules and mass assignment, one claim per user, the 10-pending cap, rate limits, who may read or decide each claim, privacy of every claim, listing and activity response, contact reveal and its end on close, approve/reject/withdraw, edit lock, cancel on close, **simultaneous** approvals, approve-vs-close, approve-vs-reject, simultaneous claims against the cap, **rollback** when a step or the audit insert fails, append-only activity log) |
+| `client/src/**/*.test.{js,jsx}` | Vitest, jsdom, React Testing Library, mocked `fetch` | Session restore and loading state, protected and role-restricted routes, nav by role, login/register validation and server errors, safe `next`, logout, session-ending error codes, Browse filters in the URL, debounced search (one request per word), page reset, inputs following the URL, date range, outdated responses ignored, server field messages, past-the-end and invalid pages, pagination, error/empty states, report form validation and payload, private details only for the owner, edit diff, close flow, nav by role, claim form validation and body (never the URL), one request per double click, claimant panel and withdraw confirmation, review panel with private details beside each claim, approve validation, warning and disabled buttons, server 409 shown, reject with note, edit lock, My claims, Claims to review, pending counts |
+
+Several tests were checked by breaking the code on purpose and confirming they fail: for claims, removing the listing `OPEN` condition, the claim `PENDING` condition, the competitor rejection, the claimant/creator check, the contact condition, the edit lock, the close cancellation, and the client's double-submit guards and validation. Each made at least one test fail.
 
 Each server test file starts its own in-memory one-member replica set and clears collections after each test; it never touches the developer's database. `npm test` at the root runs both suites.

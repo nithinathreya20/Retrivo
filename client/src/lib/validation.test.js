@@ -20,6 +20,17 @@ describe('client validation mirrors the server rules', () => {
     });
   });
 
+  it('validateRegister says an empty name is required', () => {
+    expect(
+      validateRegister({
+        name: '  ',
+        email: 'a@b.edu',
+        password: 'abcdefg1',
+        confirmPassword: 'abcdefg1',
+      }),
+    ).toEqual({ name: 'Full name is required' });
+  });
+
   it('validateRegister checks name, email format and matching passwords', () => {
     expect(
       validateRegister({ name: 'A', email: 'nope', password: 'abcdefg1', confirmPassword: 'x' }),

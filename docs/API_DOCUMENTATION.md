@@ -1,6 +1,6 @@
 # Retrivo: API Documentation
 
-Status: documents the endpoints **implemented through Phase 2** (health, reference data, authentication, listings). Claim, activity and admin endpoints are planned (PRD §7) and will be added here as they're built. Design background is in [ARCHITECTURE.md](./ARCHITECTURE.md).
+Status: documents the endpoints **implemented so far**: health, reference data, authentication, listings (with search and discovery) and claims. Activity-feed and admin endpoints are planned (PRD §7) and will be added here as they're built. Design background is in [ARCHITECTURE.md](./ARCHITECTURE.md).
 
 Base path: `/api`. Locally the browser uses `http://localhost:5173/api` (Vite proxy); the API itself listens on `http://localhost:5000/api`.
 
@@ -52,11 +52,13 @@ Error:
 | 403 | `BAD_ORIGIN` | A state-changing request came from another origin |
 | 404 | `NOT_FOUND` | Unknown route; a resource that doesn't exist, has a malformed id, or isn't visible to you |
 | 409 | `EMAIL_TAKEN` | Registration with an email that already exists (`details.fields.email`) |
-| 409 | `CONFLICT` | The resource isn't in a state that allows this (e.g. editing a closed listing), or another request changed it first |
+| 409 | `CONFLICT` | The resource isn't in a state that allows this (e.g. editing a closed listing, claiming a LOST listing, deciding on a claim twice), or another request changed it first |
 | 413 | `PAYLOAD_TOO_LARGE` | Body over 10 kB |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | Body in an unsupported charset or content encoding (e.g. `charset=latin1`) |
-| 429 | `RATE_LIMITED` | Too many login/register attempts, or too many listings created |
+| 429 | `RATE_LIMITED` | Too many login/register attempts, too many listings created, or too many claims submitted |
 | 500 | `INTERNAL_ERROR` | Unexpected error (generic message in production) |
+| 503 | `SERVICE_UNAVAILABLE` | The database is down or unreachable. Retry later. The message is always "Retrivo is temporarily unavailable. Please try again in a moment.", never the driver's error. |
+| 503 | `DATABASE_UNAVAILABLE` | Only from `GET /api/health`: the API is running but not connected to MongoDB |
 
 ### The user object
 
@@ -80,15 +82,19 @@ Every endpoint that returns a user returns exactly this shape. The password hash
 
 ### `GET /api/health`
 
-Public. Reports whether the API is up and connected to MongoDB.
+Public. Reports whether the API is up and connected to MongoDB, so a process monitor or load balancer can tell an outage from a healthy server.
 
-`200`:
+`200` (connected):
 
 ```json
 { "data": { "status": "ok", "database": "connected" } }
 ```
 
-`database` is `connected` or `disconnected`.
+`503` (not connected):
+
+```json
+{ "error": { "code": "DATABASE_UNAVAILABLE", "message": "The database is not connected" } }
+```
 
 ### `GET /api/reference`
 
@@ -185,10 +191,10 @@ Every listing endpoint requires a session (A3: no anonymous browsing); without o
 | Shape | Returned by | Fields |
 |---|---|---|
 | Public listing | browse, detail (non-creator) | `id`, `type`, `title`, `description`, `category`, `location`, `eventDate` (`YYYY-MM-DD`), `status`, `createdAt` |
-| Owner listing | create, detail (creator), mine, edit, close, recover | public fields + `updatedAt`, `closedReason`, `closedAt`, `recoveredAt`, `removedReason` |
+| Owner listing | create, detail (creator), mine, edit, close, recover, approve, reject | public fields + `updatedAt`, `claimCount`, `pendingClaimCount`, `claimedAt`, `closedReason`, `closedAt`, `recoveredAt`, `removedReason` |
 | Private details | `GET /api/listings/:id/private` only | `privateDetails` |
 
-No response ever contains `createdBy`, the reporter's name or email, or `creatorSuspended`. `privateDetails` appears **only** in the response of the private endpoint, and only for the creator. Design notes: [DATABASE.md §3](./DATABASE.md#3-public-and-private-data).
+No response ever contains `createdBy`, the reporter's name or email, or `creatorSuspended`. `privateDetails` appears **only** in the responses of the private endpoint and the claim review endpoint (`GET /api/listings/:id/claims`), and only for the creator. Claim counts are in the owner shape only. Design notes: [DATABASE.md §3](./DATABASE.md#3-public-and-private-data).
 
 ```json
 {
@@ -297,10 +303,10 @@ The session user's own listings in **every** status, newest first. Query: `page`
 `200`:
 
 ```json
-{ "data": { "listing": <public or owner listing>, "viewer": { "isOwner": false } } }
+{ "data": { "listing": <public or owner listing>, "viewer": { "isOwner": false, "myClaim": null } } }
 ```
 
-The creator gets the owner shape and `isOwner: true`. Private details are **not** included, even for the creator.
+The creator gets the owner shape and `isOwner: true`. Private details are **not** included, even for the creator. `myClaim` is the viewer's own claim on this listing, `{ "id", "status" }`, or `null` (FR-27); always `null` for the creator.
 
 ### `GET /api/listings/:id/private`
 
@@ -313,8 +319,7 @@ Creator only. Everyone else, admins included, gets `404` (FR-12, A9).
 Creator only (others `404`). Body: any of `title`, `description`, `category`, `location`, `eventDate`, `privateDetails` (FOUND only). At least one editable field is required (`400` otherwise). `type`, `status` and the owner can't be changed and are ignored.
 
 - `200` → `{ "data": { "listing": <owner listing> } }`, plus a `LISTING_UPDATED` activity entry recording the names of the changed fields.
-- `409 CONFLICT` if the listing isn't `OPEN`.
-- Planned for Phase 3 (R-4): also `409` once any claim exists on the listing.
+- `409 CONFLICT` if the listing isn't `OPEN`, or once **any** claim of any status exists on it (R-4), so a finder can't rewrite the private details to match a claim they've read. A claim submitted at the same moment as an edit can't slip past this: both write the listing document, so only one commits.
 
 ### `POST /api/listings/:id/close`
 
@@ -322,6 +327,7 @@ Creator only (others `404`). Body: `{ "reason": "Handed to campus security" }`, 
 
 - `OPEN` → `CLOSED`; the reason is optional.
 - `CLAIMED` → `CLOSED`; the reason is required (`400` with `details.fields.reason`, R-3).
+- In the same transaction every `PENDING` claim becomes `CANCELLED`, with a `CLAIM_CANCELLED` activity entry for each claimant (FR-14). An `APPROVED` claim stays `APPROVED` (R-3).
 - `200` → `{ "data": { "listing": <owner listing> } }`. Any other status, or a second simultaneous close → `409 CONFLICT`.
 
 ### `POST /api/listings/:id/recover`
@@ -331,6 +337,122 @@ Creator only (others `404`). No body.
 - LOST: `OPEN` → `RECOVERED` (FR-15).
 - FOUND: `CLAIMED` → `RECOVERED` (FR-16). An `OPEN` FOUND listing gets `409`: it must be claimed first.
 - `200` → `{ "data": { "listing": <owner listing> } }`.
+
+---
+
+## Claims
+
+A claim is how an owner asks for a FOUND item back. They describe details only the owner would know; the finder compares that with the listing's private details and approves or rejects. Every claim endpoint requires a session. Lifecycle, transactions and concurrency: [ARCHITECTURE.md §5](./ARCHITECTURE.md#5-claims).
+
+**Who sees what (FR-39, A9):**
+
+| Reader | Sees |
+|---|---|
+| The claimant | Their own claim text, its status and decision, a minimal listing summary, and, once approved while the listing is `CLAIMED` or `RECOVERED`, the handover instructions and the finder's name and email. Never the listing's private details. |
+| The listing creator | Every claim's text and status, next to the listing's private details (review endpoint only), and the approved claimant's name and email while the listing is `CLAIMED` or `RECOVERED`. No names or emails of other claimants. |
+| Anyone else, **admins included** | Nothing: `404`, the same as a missing claim. |
+
+No claim response contains a user id.
+
+### Claim shapes
+
+Claimant view (`toClaimantClaim`):
+
+```json
+{
+  "id": "6b21682606fb884fa56ba901",
+  "status": "APPROVED",
+  "identifyingDetails": "Blue case, crack in the top-left corner",
+  "additionalInfo": null,
+  "rejectionNote": null,
+  "createdAt": "2026-12-15T16:10:00.000Z",
+  "decidedAt": "2026-12-15T16:20:00.000Z",
+  "listing": { "id": "6b2168…", "title": "Black phone", "type": "FOUND", "status": "CLAIMED", "viewable": true },
+  "handover": {
+    "instructions": "Collect from the library front desk, Mon–Fri 10–5",
+    "finder": { "name": "Fran Finder", "email": "fran@example.edu" }
+  }
+}
+```
+
+- `rejectionNote` is set only for `REJECTED` claims: the finder's note, or `"Another claim was approved"` for automatic rejections.
+- `listing` is always present, even after the listing is closed or removed (R-7); `viewable` says whether its detail page will open.
+- `handover` is `null` unless the claim is `APPROVED` **and** the listing is `CLAIMED` or `RECOVERED` (FR-37, R-10).
+
+Creator view (`toOwnerClaim`): the same claim fields without `listing` and `handover`, plus `handoverInstructions` (what the creator wrote on approval) and `claimant` (`{ name, email }` for the approved claim while the listing is `CLAIMED` or `RECOVERED`, otherwise `null`).
+
+Statuses: `PENDING`, `APPROVED`, `REJECTED`, `WITHDRAWN`, `CANCELLED`. Every status except `PENDING` is final.
+
+### `POST /api/listings/:id/claims`
+
+Submit a claim (FR-30, US-09). USER only. Body:
+
+| Field | Rule |
+|---|---|
+| `identifyingDetails` | Required, 20–1000 characters after trimming |
+| `additionalInfo` | Optional, up to 500 characters (e.g. when and where it was lost) |
+
+Anything else (`status`, `claimant`, `listing`, `handoverInstructions`, …) is ignored: the claim always starts `PENDING` and belongs to the session user (R-16).
+
+- `201` → `{ "data": { "claim": <claimant view> } }`, plus a `CLAIM_SUBMITTED` activity entry.
+- `400 VALIDATION_ERROR` for invalid fields.
+- `403 FORBIDDEN`: the listing is your own, or you are an admin (R-2).
+- `404 NOT_FOUND`: unknown or malformed id, or a `CLOSED`/`REMOVED` listing you didn't create.
+- `409 CONFLICT`: a LOST listing (A1); a listing that isn't `OPEN`; you already claimed it, even if that claim was withdrawn or rejected (A8); or it already has **10** pending claims (R-5).
+- `429 RATE_LIMITED`: more than **20 accepted claims per hour per user** or **30 per hour per IP** (NFR-S7). Requests that fail don't count.
+
+### `GET /api/listings/:id/claims`
+
+The review panel (FR-34). Creator only; everyone else, admins included, gets `404`. `200`:
+
+```json
+{
+  "data": {
+    "listing": { "id": "6b2168…", "status": "OPEN", "type": "FOUND" },
+    "privateDetails": "Cat sticker on the back, lock screen shows a dog",
+    "claims": [<creator view>, ...]
+  }
+}
+```
+
+Every claim on the listing, oldest first. Not paginated: a listing has at most 10 pending claims at a time (L-43).
+
+### `GET /api/claims/mine`
+
+The session user's claims, newest first (FR-32). Query: `page`, `limit` (as for listings). `200` → the page shape (`items`, `page`, `limit`, `total`, `totalPages`, `hasNextPage`, `hasPreviousPage`) with claimant views.
+
+### `GET /api/claims/to-review`
+
+Pending claims on the session user's listings, newest first (FR-38, US-10 AC9). Query: `page`, `limit`. Items carry **no claim text**; the comparison happens on the review endpoint:
+
+```json
+{ "id": "6b2168…", "status": "PENDING", "createdAt": "2026-12-15T16:10:00.000Z",
+  "listing": { "id": "6b2168…", "title": "Black phone", "type": "FOUND", "status": "OPEN", "viewable": true } }
+```
+
+### `GET /api/claims/:id`
+
+One claim. `200` → `{ "data": { "claim": <view>, "viewer": { "role": "claimant" | "owner" } } }`: the claimant gets the claimant view, the listing creator the creator view (without the listing's private details). Anyone else, admins included: `404`.
+
+### `POST /api/claims/:id/approve`
+
+Approve a claim (FR-36, A7). Listing creator only. Body: `{ "handoverInstructions": "…" }`, required, 10–500 characters. Anything else is ignored.
+
+In **one MongoDB transaction**: the listing goes `OPEN` → `CLAIMED`, this claim `PENDING` → `APPROVED`, every other pending claim → `REJECTED` with the note `"Another claim was approved"`, and an activity entry is written for each. If any step fails, none of it is applied.
+
+- `200` → `{ "data": { "claim": <creator view, with the claimant's name and email>, "listing": <owner listing> } }`.
+- `400 VALIDATION_ERROR`: missing or invalid `handoverInstructions`.
+- `403 FORBIDDEN`: you are the claimant (you can see the claim, but not decide on it).
+- `404 NOT_FOUND`: anyone else, admins included, or an unknown or malformed id.
+- `409 CONFLICT`: the claim isn't `PENDING`; the listing isn't `OPEN`; another approval for this listing committed first; or the claimant is suspended (R-11). Of two simultaneous approvals on one listing, exactly one gets `200`.
+
+### `POST /api/claims/:id/reject`
+
+Reject a claim (FR-35). Listing creator only. Body: `{ "note": "…" }`, optional, up to 500 characters; the claimant sees it. `200` → `{ "data": { "claim": <creator view>, "listing": <owner listing> } }`. The listing stays `OPEN`. Errors as for approve.
+
+### `POST /api/claims/:id/withdraw`
+
+Withdraw your own claim (FR-33, US-12). Claimant only; anyone else gets `404`. No body. `200` → `{ "data": { "claim": <claimant view> } }`. `409` if it isn't `PENDING`. A withdrawn claim can't be resubmitted (A8).
 
 ---
 
@@ -348,6 +470,13 @@ curl -s -b jar.txt -H 'Content-Type: application/json' \
   $B/listings                                                   # 201; note the listing id
 curl -s -b jar.txt "$B/listings?q=back&type=FOUND"              # browse: no privateDetails
 curl -s -b jar.txt $B/listings/<id>/private                     # 200 for the creator only
+# Claims need a second account: register Bob in another jar, then
+#   curl -s -b bob.txt -H 'Content-Type: application/json' \
+#     -d '{"identifyingDetails":"Cat sticker on the front pocket, blue lining"}' $B/listings/<id>/claims   # 201
+#   curl -s -b jar.txt $B/listings/<id>/claims                  # Alice: private details next to Bob's claim
+#   curl -s -b jar.txt -H 'Content-Type: application/json' \
+#     -d '{"handoverInstructions":"Library front desk, Mon-Fri 10-5"}' $B/claims/<claimId>/approve      # 200
+#   curl -s -b bob.txt $B/claims/mine                           # Bob: handover instructions and Alice's email
 curl -s -b jar.txt -H 'Origin: http://evil.example' -X POST $B/auth/logout   # 403 BAD_ORIGIN
 curl -s -b jar.txt -c jar.txt -X POST $B/auth/logout -o /dev/null -w '%{http_code}\n'   # 204
 curl -s -b jar.txt $B/auth/me                                   # 401

@@ -31,6 +31,10 @@ export function toOwnerListing(listing) {
   return {
     ...toPublicListing(listing),
     updatedAt: listing.updatedAt,
+    // Counts only, never claim content. claimCount > 0 locks editing (R-4).
+    claimCount: listing.claimCount ?? 0,
+    pendingClaimCount: listing.pendingClaimCount ?? 0,
+    claimedAt: listing.claimedAt ?? null,
     closedReason: listing.closedReason ?? null,
     closedAt: listing.closedAt ?? null,
     recoveredAt: listing.recoveredAt ?? null,

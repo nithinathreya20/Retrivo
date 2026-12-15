@@ -8,6 +8,8 @@ This file records development activities done with **Code0** (the Code-Zero agen
 | 2 | 2026-12-15 | Phase 0 architecture review | Architecture / code review | 0 high, 6 medium, 9 low. Ready for Phase 1 once 2 small fixes are made and 3 more items are done first in Phase 1. |
 | 3 | 2026-12-15 | Phase 1 authentication security review | Security / code review | 1 high, 3 medium, 4 low. Fix AU-1 before Phase 2. |
 | 4 | 2026-12-15 | Phase 2 listing management review | Security / code review | 0 critical, 0 high, 1 medium (carried over), 4 low. No private-data leak or ownership bypass found. |
+| 5 | 2026-12-15 | Phase 3 search and discovery review | Code / performance review | 0 security issues, 1 medium, 3 low. Fix SD-1 before the claims phase. |
+| 6 | 2026-12-15 | Phase 4 claims and ownership verification review | Security / concurrency review | 0 critical, 0 high, 0 medium, 2 low. Race-condition probe consistent; fix CL-1 before the admin phase. |
 
 ---
 
@@ -259,5 +261,132 @@ No source files were changed.
 ### Verdict
 
 No critical or high issue was found. The privacy and ownership boundaries hold in code and in tests. Fix IM-1 and IM-2 before Phase 3. The rest are low-priority polish.
+
+**Developer verification:** *Pending.*
+
+---
+
+## Activity 5: Phase 3 search and discovery review
+
+**Asked:** an independent review of search and discovery, covering:
+- search correctness and safe handling of input
+- combining search with filters
+- query validation
+- pagination and stable sorting
+- index usefulness
+- debounce and outdated-response races
+- URL syncing
+- private-data exclusion
+- whether Phases 1 and 2 still work
+
+Report only. Mark as confirmed only what there is evidence for.
+
+**What Code0 did:**
+- Reviewed commit `f9ad55c`: the browse query builder and validators, the listing indexes, `explain-browse.js`, `useDebouncedParam`, `useApiQuery`, `BrowsePage`, and the server and client tests.
+- Ran these checks. The results below are real output.
+
+| Command | Result |
+|---|---|
+| `npm test -w server` | 7 test files, **174 tests passed** (Phase 1 and 2 tests included) |
+| `npm test -w client` | 3 test files, **66 tests passed** |
+| `npm run lint` / `npm run build` | No problems reported / build succeeded |
+| Script on an in-memory MongoDB with 5,000 listings (real `buildBrowseQuery`, `explain`) | Confirms **SD-1**, **SD-2** and **SD-3** (numbers below) |
+
+No source files were changed.
+
+**Checked and found correct:**
+- **Search input:** regex-escaped and capped at 100 characters. Query keys can't become MongoDB operators, and repeated keys get 400.
+- **Filters:** search and all filters are combined with AND (tested). The date range includes both ends, and `from > to` is rejected on both client and server.
+- **Pagination:** `limit` is capped at 50 and `page` at 10,000, and `hasNextPage`/`hasPreviousPage` are correct.
+- **Sorting:** `createdAt` with an `_id` tiebreak, tested.
+- **Outdated responses:** an older answer can never replace newer results (tested).
+- **Private data:** public responses still use the allowlist serializer, and private text never matches a search (tested).
+
+### Findings
+
+| ID | Severity | File(s) | Problem and how to reproduce | Fix |
+|---|---|---|---|---|
+| SD-1 | **Medium** (confirmed) | `server/src/services/listing.service.js:96-99` | `q` is matched as one substring, so its words must appear together and in the same order. With a listing titled "Blue water bottle", `q=water bottle` finds 1, but `q=blue bottle` and `q=bottle blue` find **0**. | Split `q` on whitespace, escape each word, and require every word to match title, description or location. Add tests for words out of order and not next to each other. |
+| SD-2 | Low (confirmed) | `server/src/models/Listing.js:56-60`, `server/src/services/listing.service.js:115-123` | The default Browse filter includes `creatorSuspended: false`, which no index covers. So the total count fetches **every** open listing: with 5,000 listings it read 4,166 index entries **and 4,166 full documents**, on every Browse request. `explain-browse.js` measures only the page query, not the count. | Add `creatorSuspended` to the status indexes (e.g. `{ status: 1, creatorSuspended: 1, createdAt: -1, _id: -1 }`), and add the count to `explain-browse.js`. |
+| SD-3 | Low (confirmed) | `server/src/models/Listing.js:64` | The My listings index lacks `_id`, so the plan is `SORT <- FETCH <- IXSCAN`, which means MongoDB sorts in memory. Harmless at one user's volume. | Change the index to `{ createdBy: 1, createdAt: -1, _id: -1 }`. |
+| SD-4 | Low (traced in code, not run) | `client/src/lib/useDebouncedParam.js:35-51` | Clicking Clear filters while a typed keyword is still waiting (within 400 ms) doesn't cancel it, so the keyword is written back to the URL. *Reproduce:* with `?category=Keys`, type "bottle" and click Clear filters within 400 ms, and the URL becomes `?q=bottle`. The existing test (`listings.test.jsx:477`) clears only after the debounce. | When the URL key is removed from outside, reset the input and its synced value together. Add a test for clicking Clear during the debounce. |
+
+**Missing tests:** multi-word search (SD-1); Clear filters during the debounce (SD-4); an explain-based check that the default Browse count doesn't read full documents (SD-2); My listings order when two listings share a `createdAt`. **Already documented, not counted:** offset pagination shifting when listings are added (L-20), and the leftover Phase 2 index on existing databases (`DATABASE.md:97`).
+
+### Verdict
+
+No security issues; Phases 1 and 2 are unaffected. Fix **SD-1** before the claims phase. SD-2 to SD-4 are small.
+
+**Developer verification:** *Pending.*
+
+---
+
+## Activity 6: Phase 4 claims and ownership verification review
+
+**Asked:** an independent security and correctness review of claims, covering:
+- who may submit, and blocking self-claims and claims on LOST or no-longer-open items
+- preventing duplicate claims
+- keeping claim answers private, with verification info for the owner only
+- who may approve or reject
+- transaction atomicity and competing approvals
+- state changes of competing claims
+- the audit log
+- frontend assumptions versus backend enforcement
+- regressions
+
+Pay special attention to races that sequential tests miss. Report only; mark as confirmed only what there is evidence for.
+
+**What Code0 did:**
+- Reviewed the **uncommitted** Phase 4 working tree on top of `f9ad55c`: the claim model, service, controller, routes, validators and serializers, the listing service changes, the activity log, the rate limits, the client claim components, and `server/tests/claims.test.js`.
+- Ran a race-condition probe with the real service functions on an in-memory replica set, 15 rounds per scenario, checking afterwards that each listing and its claims were still consistent.
+- The results below are real output.
+
+| Command | Result |
+|---|---|
+| `npm test -w server` | 8 test files, **224 tests passed** (auth, listing and search tests included) |
+| `npm test -w client` | 4 test files, **82 tests passed** |
+| `npm run lint` / `npm run build` | No problems reported / build succeeded |
+| Probe: approve claim A ∥ another user submits | Consistent in 15/15 (13: submit 409; 2: submit committed first, then auto-rejected) |
+| Probe: approve claim A ∥ claimant B withdraws | Consistent in 15/15 (withdraw 409) |
+| Probe: edit private details ∥ first claim submitted | 15/15 both succeed, always edit first, then claim. The edit lock is never bypassed. |
+| Probe: same user submits twice at once, **with** the unique index | 15/15: one 201, one 409, one claim |
+| Probe: the same, **without** the unique index | **15/15: two claims created**, which **confirms CL-1** |
+
+No source files were changed.
+
+**Checked and found correct:**
+- **Submission:**
+  - USER role only; admins get 403.
+  - The listing must be FOUND, OPEN and not the claimant's own. This is enforced *inside* the conditional listing update, not only by the earlier checks.
+  - At most 10 pending claims per listing, enforced on the listing document.
+  - Rate limits per user and per IP.
+- **Privacy:**
+  - Claim text, handover instructions and notes are never loaded by default.
+  - Each reader (claimant, owner) has an allowlist serializer; there is no admin claim serializer.
+  - The review panel loads by `{ _id, createdBy: user }`; other users and admins get 404.
+  - Contacts and handover details appear only for an APPROVED claim while the listing is CLAIMED or RECOVERED.
+- **Decisions:**
+  - Only the listing owner may decide; the claimant gets 403, anyone else 404.
+  - Approval is one transaction: listing `OPEN → CLAIMED` (the write lock), the conditional claim update, the competing claims rejected, and the audit entries. Rollback is tested.
+  - Approve, reject, withdraw and close all write the listing document, so they can't half-apply.
+- **Audit log:** stores ids, the public title and type, and a cause code only. Updates and deletes through Mongoose are refused.
+- **Client:** shows handover details and contacts only when the server sends them. Hiding buttons is convenience only; the server enforces every rule.
+
+### Findings
+
+| ID | Severity | File(s) | Problem, scenario and why the code isn't enough | Fix | Test? |
+|---|---|---|---|---|---|
+| CL-1 | Low (confirmed) | `server/src/services/claim.service.js:80, 84-135`, `server/src/server.js` | The "already claimed" check runs **before** the transaction. Inside it, only the unique `(listing, claimant)` index stops a duplicate. Concurrent submissions take turns on the listing write, but the retried one doesn't check again. Startup never awaits index creation (`Model.init()`), and a failed index build is silent. *Scenario:* the index is missing (an early race, or a build that failed on existing data), so one user submits twice at once and gets two claims, i.e. two guesses at the private details (A8). | Repeat `Claim.exists({ listing, claimant })` inside the transaction, after the listing update. After connecting, await `User.init()`, `Listing.init()` and `Claim.init()`, and refuse to start on failure (also fixes AU-5). | Partly: `claims.test.js:247` runs only with the index built |
+| CL-2 | Low (seen in the code) | `client/src/pages/EditListingPage.jsx:28` | The edit page checks only `status !== 'OPEN'`, not `claimCount`. *Scenario:* the finder opens `/listings/:id/edit` directly after a claim arrives, edits, and saving fails with 409. The server enforces the lock correctly; the screen is misleading. | Show the "can't be edited" panel when `claimCount > 0`, as `ListingDetailPage.jsx:156` does. | No |
+
+**Race tests worth adding:** approve vs. a new submission; approve vs. a withdrawal of another claim; edit vs. the first submission; double submit with the index dropped. The probe shows the first three behave correctly today; tests would keep them that way.
+
+**Notes for later phases, not bugs now:**
+- A future activity feed must not show the claimant's identity (`actor`) to the finder before approval (A4).
+- An admin "remove listing" must cancel pending claims and reset `pendingClaimCount` in the same transaction, as closing a listing does.
+
+### Verdict
+
+No critical, high or medium issue was found. The transaction design holds under concurrent requests. Fix **CL-1** before the admin phase. CL-2 is UI polish.
 
 **Developer verification:** *Pending.*

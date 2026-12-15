@@ -9,6 +9,8 @@ import ListingDetailPage from './pages/ListingDetailPage.jsx';
 import ReportListingPage from './pages/ReportListingPage.jsx';
 import EditListingPage from './pages/EditListingPage.jsx';
 import MyListingsPage from './pages/MyListingsPage.jsx';
+import MyClaimsPage from './pages/MyClaimsPage.jsx';
+import ClaimsToReviewPage from './pages/ClaimsToReviewPage.jsx';
 import NotFoundPage from './pages/NotFoundPage.jsx';
 
 // Routes from docs/USER_FLOWS.md §1, added phase by phase. Exported separately
@@ -35,11 +37,13 @@ export const routes = [
         ],
       },
       {
-        // Admins moderate and don't report items (R-2).
+        // Admins moderate and don't report or claim items (R-2).
         element: <RequireAuth roles={['USER']} />,
         children: [
           { path: '/listings/new', element: <ReportListingPage /> },
           { path: '/me/listings', element: <MyListingsPage /> },
+          { path: '/me/claims', element: <MyClaimsPage /> },
+          { path: '/me/reviews', element: <ClaimsToReviewPage /> },
         ],
       },
       {

@@ -8,9 +8,10 @@ import healthRoutes from './routes/health.routes.js';
 import referenceRoutes from './routes/reference.routes.js';
 import { createAuthRouter } from './routes/auth.routes.js';
 import { createListingRouter } from './routes/listing.routes.js';
+import { createClaimRouter } from './routes/claim.routes.js';
 import { createRequireAuth } from './middleware/auth.js';
 import { createOriginCheck } from './middleware/originCheck.js';
-import { AUTH_RATE_LIMIT } from './middleware/rateLimit.js';
+import { AUTH_RATE_LIMIT, CLAIM_CREATE_RATE_LIMIT } from './middleware/rateLimit.js';
 import { createErrorHandler, notFoundHandler } from './middleware/errorHandler.js';
 
 /**
@@ -21,9 +22,13 @@ import { createErrorHandler, notFoundHandler } from './middleware/errorHandler.j
  * { error: { code, message, details? } } from the central error handler.
  *
  * `options.authRateLimit` ({ login, register }) lets tests raise the limits; the
- * default is NFR-S7's 10 requests per 15 minutes.
+ * default is NFR-S7's 10 requests per 15 minutes. `options.claimRateLimit`
+ * ({ perUser, perIp }) does the same for claim submissions.
  */
-export function createApp(config, { authRateLimit = AUTH_RATE_LIMIT } = {}) {
+export function createApp(
+  config,
+  { authRateLimit = AUTH_RATE_LIMIT, claimRateLimit = CLAIM_CREATE_RATE_LIMIT } = {},
+) {
   const app = express();
 
   app.disable('x-powered-by');
@@ -47,7 +52,8 @@ export function createApp(config, { authRateLimit = AUTH_RATE_LIMIT } = {}) {
   app.use('/api/health', healthRoutes);
   app.use('/api/reference', referenceRoutes);
   app.use('/api/auth', createAuthRouter(config, { requireAuth, authRateLimit }));
-  app.use('/api/listings', createListingRouter({ requireAuth }));
+  app.use('/api/listings', createListingRouter({ requireAuth, claimRateLimit }));
+  app.use('/api/claims', createClaimRouter({ requireAuth }));
 
   app.use('/api', notFoundHandler);
   app.use(createErrorHandler(config));

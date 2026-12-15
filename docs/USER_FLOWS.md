@@ -1,6 +1,6 @@
 # Retrivo: User Flows
 
-Status: draft. Implemented: the authentication flows (§2, Phase 1) and the listing flows (Phase 2): Browse with search and filters (§4.1), reporting lost and found items (§3.1, §4.4), the detail page with the owner panel, editing, closing (§3.3) and marking recovered. Claims (§3.2, §4.2, §4.3), activity (§5) and admin (§6) are not built yet. The navigation bar shows only links to pages that exist: for a USER **Browse · Report item · My listings · Log out**; for an ADMIN **Browse · Admin · Log out** (Admin is still a placeholder). Requirement IDs (FR-xx, US-xx, Ax) refer to [PRD.md](./PRD.md).
+Status: draft. Implemented: the authentication flows (§2, Phase 1) and the listing flows (Phase 2): Browse with search and filters (§4.1), reporting lost and found items (§3.1, §4.4), the detail page with the owner panel, editing, closing (§3.3) and marking recovered. Claims are implemented too: claiming (§4.2), reviewing (§3.2), tracking claims (§4.3), withdrawing, and closing with claims (§3.3). Activity (§5) and admin (§6) are not built yet. The navigation bar shows only links to pages that exist: for a USER **Browse · Report item · My listings · Claims to review · My claims · Log out**; for an ADMIN **Browse · Admin · Log out** (Admin is still a placeholder). Requirement IDs (FR-xx, US-xx, Ax) refer to [PRD.md](./PRD.md).
 
 Diagrams use Mermaid, which renders on GitHub.
 
@@ -104,12 +104,12 @@ sequenceDiagram
 ### 3.2 Review claims (US-10)
 
 1. The finder opens their listing, either from **My listings** or from **Claims to review**.
-2. The owner panel shows the **private details** card and below it a list of claim cards. Each card shows submission time, status, identifying details and additional info.
+2. The owner panel shows the **private details** card and below it a list of claim cards. Each card shows submission time, status, and the private details **side by side** with the claimant's identifying details and additional info. Pending claims show no name or email.
 3. For each `PENDING` claim the finder can:
-   - **Reject**: a modal with an optional note, then confirm. The card changes to Rejected.
-   - **Approve**: a modal that requires handover instructions, with the warning *"This will reject all other pending claims."* Then confirm.
+   - **Reject**: an inline confirmation with an optional note. The card changes to Rejected.
+   - **Approve**: an inline confirmation that requires handover instructions and warns *"This will reject the other N pending claims."* The buttons are disabled while the request runs.
      - On success, the listing badge changes to Claimed and the approved card shows the claimant's name and email.
-     - On 409 (the listing is no longer Open or the claim has already been decided), the page shows an error and reloads the data.
+     - On 409 (the listing is no longer Open or the claim has already been decided), the confirmation shows the server's message, which asks the finder to reload.
 4. After the handover, the finder clicks **Mark as recovered** and confirms. The listing becomes Recovered.
 
 ### 3.3 Close a listing (FR-14)
@@ -143,9 +143,9 @@ Filters and page number are stored in the URL query string *(Should, FR-25)*.
 2. The claim form asks for:
    - **Identifying details** (required). Helper text: *"Describe things not shown in the listing, such as contents, marks, wallpaper or serial number."*
    - **Additional info** (optional). For example, when and where the user lost it.
-3. The form includes a notice: *"Only the finder will see this. You can submit one claim per item."*
-4. On submit, the client calls `POST /api/listings/:id/claims`.
-   - **201:** the form is replaced by a "Claim submitted (Pending)" panel.
+3. The form includes a notice that only the finder will see this and that each user can submit one claim per item.
+4. On submit, the client calls `POST /api/listings/:id/claims`. The text is sent in the request body, never in the URL.
+   - **201:** the form is replaced by the "Your claim" panel with the status "Claim pending" and a **Withdraw claim** button (with a confirmation).
    - **409** (already claimed, or the listing is no longer open): the page shows the error.
 5. On later visits, the detail page shows the user's claim status in place of the button.
 
@@ -155,12 +155,14 @@ Filters and page number are stored in the URL query string *(Should, FR-25)*.
 
 | Claim status | What the claimant sees | Action |
 |---|---|---|
-| Pending | "Waiting for the finder to review" | **Withdraw** *(Should)* |
+| Pending | The claim status and listing status | **Withdraw**, on the listing page |
 | Approved (listing Claimed or Recovered) | Handover instructions, finder's name and email, listing status | Contact the finder by email |
-| Approved (listing later Closed or Removed) | Listing status, plus the finder's close reason or "Removed by moderator". No handover details or contact (R-10). | None |
-| Rejected | Finder's note, or the system note | None (no resubmission, A8) |
+| Approved (listing later Closed or Removed) | "Approved. This listing is no longer active." and the listing status. No handover details or contact (R-10). The close reason isn't shown. | None |
+| Rejected | Finder's note, or the system note "Another claim was approved" | None (no resubmission, A8) |
 | Withdrawn | "You withdrew this claim" | None |
-| Cancelled | "The listing was closed or removed" | None |
+| Cancelled | "The finder closed the listing" | None |
+
+The listing title links to the listing only while it can still be opened (Open, Claimed or Recovered); otherwise the title is shown without a link (R-7).
 
 ### 4.4 Report a lost item (US-05)
 

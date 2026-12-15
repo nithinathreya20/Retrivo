@@ -1,4 +1,27 @@
+import mongoose from 'mongoose';
 import { AppError } from '../utils/AppError.js';
+
+const {
+  MongoNetworkError,
+  MongoNotConnectedError,
+  MongoServerSelectionError,
+  MongoTopologyClosedError,
+} = mongoose.mongo;
+
+/**
+ * The database is down or unreachable (the driver gave up selecting a server,
+ * or the connection dropped mid-request). This is not a bug in the request, so
+ * it gets a 503 the client can retry, and never the driver's message, which
+ * names hosts and ports.
+ */
+export function isDatabaseUnavailable(err) {
+  return (
+    err instanceof MongoServerSelectionError ||
+    err instanceof MongoNetworkError ||
+    err instanceof MongoNotConnectedError ||
+    err instanceof MongoTopologyClosedError
+  );
+}
 
 export function notFoundHandler(req, res, next) {
   next(AppError.notFound(`Route not found: ${req.method} ${req.originalUrl}`));
@@ -47,6 +70,17 @@ export function createErrorHandler({ isProduction }) {
         error: {
           code: err.status === 415 ? 'UNSUPPORTED_MEDIA_TYPE' : 'BAD_REQUEST',
           message: err.message || 'Bad request',
+        },
+      });
+    }
+
+    if (isDatabaseUnavailable(err)) {
+      // One line, not the stack: an outage would otherwise flood the log.
+      console.error(`Database unavailable: ${err.name}: ${err.message}`);
+      return res.status(503).json({
+        error: {
+          code: 'SERVICE_UNAVAILABLE',
+          message: 'Retrivo is temporarily unavailable. Please try again in a moment.',
         },
       });
     }

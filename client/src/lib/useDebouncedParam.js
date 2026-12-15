@@ -23,10 +23,13 @@ export function withParam(params, key, value) {
  *   To apply at once (Enter), write the URL directly: the input follows it,
  *   and the pending write is dropped because there is nothing left to change.
  *
+ * `updateParams` is the page's useSearchParamsUpdater(), shared with its other
+ * filters so a debounced write can't overwrite a filter changed meanwhile.
+ *
  * Returns [value, setValue].
  */
-export function useDebouncedParam(key, delay = SEARCH_DEBOUNCE_MS) {
-  const [searchParams, setSearchParams] = useSearchParams();
+export function useDebouncedParam(key, updateParams, delay = SEARCH_DEBOUNCE_MS) {
+  const [searchParams] = useSearchParams();
   const urlValue = searchParams.get(key) ?? '';
   const [value, setValue] = useState(urlValue);
   // The URL value the input last agreed with. A different URL value means the
@@ -45,10 +48,10 @@ export function useDebouncedParam(key, delay = SEARCH_DEBOUNCE_MS) {
       // Mark the new URL value as ours first, so the input keeps exactly what
       // was typed (e.g. a trailing space before the next word).
       setSyncedUrlValue(next);
-      setSearchParams((params) => withParam(params, key, next), { replace: true });
+      updateParams((params) => withParam(params, key, next), { replace: true });
     }, delay);
     return () => clearTimeout(timer);
-  }, [value, urlValue, key, delay, setSearchParams]);
+  }, [value, urlValue, key, delay, updateParams]);
 
   return [value, setValue];
 }
