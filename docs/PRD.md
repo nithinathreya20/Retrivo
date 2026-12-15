@@ -3,9 +3,9 @@
 | Field | Value |
 |---|---|
 | Product | Retrivo, a privacy-first campus lost-and-found platform |
-| Document status | Draft v0.1. Written before implementation. **Nothing described here has been built or tested yet.** |
+| Document status | Draft v0.2 (Code0 review decisions applied, §5.1). Phase 0 scaffold exists; **no feature described here has been built or tested yet.** |
 | Context | MERN-stack Software Developer Intern assessment (Frigga Cloud), 48-hour delivery window |
-| Stack | React + Vite, Tailwind CSS, React Router, Node.js, Express, MongoDB Atlas, Mongoose, JavaScript, JWT in HTTP-only cookies, bcrypt, Zod |
+| Stack | React + Vite, Tailwind CSS, React Router, Node.js, Express, MongoDB (local, single-node replica set), Mongoose, JavaScript, JWT in HTTP-only cookies, bcrypt, Zod |
 | Related docs | [USER_FLOWS.md](./USER_FLOWS.md), [KNOWN_LIMITATIONS.md](./KNOWN_LIMITATIONS.md) |
 
 Requirement priority uses MoSCoW: **M** = Must (MVP), **S** = Should (build if time allows, in the order listed), **C** = Could (only if everything else is done).
@@ -40,7 +40,7 @@ Retrivo gives the campus one searchable place to report items. A finder publishe
 | **Finder** (student who found something) | Any registered student. The same person can be an Owner on another day. | Post the item safely, filter out false claims, hand over to the right person |
 | **Admin** (campus staff or moderator) | A small number of trusted accounts, created by seed script and not self-registered | Remove inappropriate listings, suspend abusive accounts, see platform activity, all without access to private verification data |
 
-"Owner" and "Finder" are not separate roles. Every registered user has the role **USER** and can act as either. The only other role is **ADMIN**.
+"Owner" and "Finder" are not separate roles. Every registered user has the role **USER** and can act as either. The only other role is **ADMIN**. Admins are moderators only: they **do not report or claim items** (decision R-2), so the verification restrictions in A9 never get in the way of an admin's own listing or claim.
 
 ## 4. Roles and permissions
 
@@ -48,15 +48,17 @@ Retrivo gives the campus one searchable place to report items. A finder publishe
 |---|---|---|---|---|
 | Register / log in | ✅ | n/a | n/a | log in only |
 | Browse, search and filter listings | ❌ (see A3) | ✅ | ✅ | ✅ (all statuses) |
-| View a listing's public details | ❌ | ✅ | ✅ | ✅ |
+| View a listing's public details | ❌ | ✅ when Open, Claimed or Recovered | ✅ own listings in any status (Removed shown with a badge) | ✅ any status |
 | View a listing's **private details** | ❌ | ❌ | ✅ (own FOUND listings) | ❌ (see A9) |
-| Create a listing | ❌ | ✅ | n/a | ✅ |
-| Edit or close a listing | ❌ | ❌ | ✅ while Open | ❌ |
-| Submit a claim | ❌ | ✅ on others' Open FOUND listings | ❌ on own listing | ✅ (as a user) |
+| Create a listing | ❌ | ✅ | n/a | ❌ (R-2) |
+| Edit a listing | ❌ | ❌ | ✅ while Open **and no claim exists** (R-4) | ❌ |
+| Close a listing | ❌ | ❌ | ✅ while Open or Claimed (R-3) | ❌ |
+| Submit a claim | ❌ | ✅ on others' Open FOUND listings | ❌ on own listing | ❌ (R-2) |
 | View a claim's verification text | ❌ | own claims only | claims on own listings | ❌ (see A9) |
-| View handover instructions | ❌ | own approved claim | own listing | ❌ |
-| View listing and claim statuses | ❌ | own | own | ✅ all |
-| View identities of involved users (creator, claimants) | ❌ | after approval only (A5) | after approval only (A5) | ✅ in admin detail views |
+| View handover instructions | ❌ | own approved claim, while the listing is Claimed or Recovered | own listing | ❌ |
+| View listing statuses | ❌ | listings visible in Browse, plus a minimal summary of any listing they claimed | own listings | ✅ all |
+| View claim statuses | ❌ | own claims | claims on own listings | ✅ all |
+| View identities of involved users (creator, claimants) | ❌ | only the finder and the approved claimant see each other, while the listing is Claimed or Recovered (A5) | same as USER | ✅ in admin detail views |
 | Approve or reject a claim | ❌ | ❌ | ✅ | ❌ |
 | Mark a listing Recovered | ❌ | ❌ | ✅ | ❌ |
 | Remove a listing (moderation) | ❌ | ❌ | ❌ | ✅ |
@@ -79,20 +81,45 @@ The brief leaves the following points open. These assumptions are the working de
 | A8 | Can a user claim the same listing more than once? | **No.** A user gets one claim per listing, enforced by a unique index. A withdrawn or rejected claim cannot be resubmitted. | Prevents someone from guessing the private details through repeated attempts. |
 | A9 | What can admins see and do? | Moderation is kept separate from private verification. **Admins can:** remove inappropriate listings; suspend and reinstate USER accounts; view the status of every listing and claim; and see the name and email of the users involved (listing creator, claimants) in admin detail views, for moderation. **Admins cannot:** read a listing's private details; read a claim's verification text (identifying details, additional info); read handover instructions or rejection notes; or approve or reject claims. The server enforces this with admin-specific serializers whose field allowlists leave those fields out. It is not just hidden in the UI. | Admin access does not mean unrestricted database access. Moderators get what they need to act on abuse, and verification secrets stay between the finder and the claimant. |
 | A10 | How are admins created? | They are not created through the UI. A seed script (`npm run seed:admin`) reads the admin credentials from environment variables. Self-registration always creates USER accounts. | Prevents privilege escalation through the registration API. |
-| A11 | Must users have a campus email domain? | Any valid email is accepted by default. An optional `ALLOWED_EMAIL_DOMAIN` environment variable limits registration to one domain. Emails are not verified. | The real campus domain is unknown. The restriction is configurable at no extra cost. |
+| A11 | Must users have a campus email domain? | "Campus-only" is enforced by the `ALLOWED_EMAIL_DOMAIN` environment variable (FR-08, now a Must, R-5). When it is set, only that domain can register. It is left empty in local development so reviewers can use any email. Emails are not verified (R-1). | Cheap, testable, and limits throwaway accounts (S-1) without needing a mail server. |
 | A12 | Images? | **No image uploads in the MVP.** Items are described by title, category, description and location. | Photos often reveal exactly the identifying details we want to keep private, and file storage adds setup and moderation work. |
 | A13 | Search method | Case-insensitive partial matching on title, description and location. The input is regex-escaped and limited to 100 characters. | Works with partial words, which MongoDB `$text` does not. Fast enough at campus scale (see KNOWN_LIMITATIONS). |
 | A14 | Pagination style | Page-based (`page`, `limit`): default 12 per page, maximum 50. The response includes `total` and `totalPages`. | Simple to implement and test, and the UI can show page numbers. |
 | A15 | What counts as "activity history"? | An append-only activity log of domain events: listing created, updated, closed, recovered or removed; claim submitted, approved, rejected, withdrawn or cancelled. Users see the events they took part in. Admins see all events. Entries never contain private details or claim text. | Gives an audit trail that is safe to display. |
-| A16 | Can listings be edited or deleted? | The creator can **edit** public fields and private details only while the listing is Open. Listings are never hard-deleted. The creator can **close** a listing (e.g., handed to campus security, or no longer relevant), and an admin can **remove** one. | Keeps the audit trail intact and prevents changes to a listing while a handover is under way. |
+| A16 | Can listings be edited or deleted? | The creator can **edit** a listing only while it is Open **and no claim of any status exists on it** (R-4). Listings are never hard-deleted. The creator can **close** a listing while it is Open (e.g., handed to campus security) or Claimed (e.g., the approved claimant never collected it; a reason is required, R-3). An admin can **remove** one. | Stops a finder from rewriting the private details to match a friend's claim after reading the claims. Keeps the audit trail intact. Gives the finder a way out after a failed handover. |
 | A17 | Session lifetime | The JWT expires after 1 day and there is no refresh token. Logging out clears the cookie. | Simple and safe enough for an MVP. Token revocation is a known limitation. |
 | A18 | Date of loss or find | Required, must not be in the future, and must be within the last 365 days. | Keeps data clean and prevents obvious mistakes. |
+
+### 5.1 Decisions from the Code0 design review (2026-12-15)
+
+The developer accepted the resolutions recommended in [CODE0_USAGE.md](./CODE0_USAGE.md), Review 1. Where Code0 offered two options, the simpler one was chosen. The finding IDs (C-, W-, P-, S-, D-) refer to that file.
+
+| # | Finding(s) | Decision | Applied in |
+|---|---|---|---|
+| R-1 | C-1, D-1, D-2, D-3 | **This PRD is the source of truth.** Threaded messaging and email verification are **dropped**. Field-level encryption is a **Could**: built only after every Must is done, and recorded as a limitation until then. | §10, NFR-P6, L-28 |
+| R-2 | C-2, P-1 | **Admins cannot create listings or submit claims.** They are moderators only (403). | §3, §4, FR-10, FR-30 |
+| R-3 | W-1 | The creator can close a **CLAIMED** listing with a required reason (`CLAIMED → CLOSED`). The approved claim stays `APPROVED` for the record. | §6, FR-14, US-06 |
+| R-4 | W-5, S-4, P-4 | A listing can be edited only while it is Open **and has no claims of any status**. | A16, FR-13 |
+| R-5 | S-1 | `ALLOWED_EMAIL_DOMAIN` (FR-08) becomes a **Must**. Claims are also limited per IP, and each listing accepts at most **10 PENDING claims**. | A11, FR-08, FR-30, NFR-S7 |
+| R-6 | W-4 | "Claims to review" (FR-38) becomes a **Must**, and FOUND cards in My listings show a pending-claim count. | FR-17, FR-38 |
+| R-7 | C-3, P-2 | The creator sees their own REMOVED listings in My listings with a "Removed by moderator" badge. A claimant always sees a minimal summary (title, type, status) of a listing they claimed. Full detail is hidden once a listing is REMOVED. | FR-17, FR-32 |
+| R-8 | C-4 | The client decides what to do from the error **code** (e.g., `ACCOUNT_SUSPENDED`), not the HTTP status. A 403 alone never logs the user out. | FR-09, FR-65 |
+| R-9 | C-5, C-6, C-7 | Claiming a LOST listing returns 409. A non-admin asking for a status they can't see (`CLOSED`, `REMOVED`) gets 400. Suspension checks "self" first (400), then "target is admin" (403). | US-05, FR-22, US-17 |
+| R-10 | W-2, P-6 | Handover instructions and contact details are visible only while the listing is **Claimed or Recovered**. If the listing is later closed or removed, the approved claim stays `APPROVED` but its claimant sees the listing's status and no handover details. | FR-37 |
+| R-11 | W-3 | Suspended users' OPEN listings are hidden from Browse. Approving a claim from a suspended claimant returns 409. | FR-22, FR-36 |
+| R-12 | W-6 | The link between a LOST listing and the FOUND listing that resolves it is not built. Recorded as a limitation. | L-29 |
+| R-13 | P-3, P-5, C-8 | Matrix wording fixed. Suspend and reinstate entries are visible to admins, with the target user as a participant. | §4, FR-57 |
+| R-14 | S-2 | Login always runs a bcrypt comparison, using a fixed dummy hash when the email is unknown, so response times don't reveal which emails are registered. | FR-05 |
+| R-15 | S-3 | Every state-changing endpoint is POST, PATCH or DELETE, never GET. Mutations whose `Origin` header is present but isn't `CLIENT_ORIGIN` get 403. | NFR-S11 |
+| R-16 | S-5 | Add API tests confirming that `status`, `createdBy`, `role` and `claimant` in request bodies are ignored. | NFR-M3 |
+| R-17 | S-7, S-8 | `trust proxy` is **off** unless the `TRUST_PROXY` variable is set. The admin seed script validates its password with the registration rules, refuses to overwrite an existing user without `--force`, and never logs the password. | NFR-S12, NFR-S13 |
+| R-18 | D-5, D-6, D-7, W-7 | Build order: admin user management is built **last** among the Musts, and becomes a Should if time runs short. "My activity" (FR-41) can drop to Should if behind schedule. Shoulds and Coulds wait until all Musts pass their tests. The deliverables question stays open (§11). | §10 |
 
 ## 6. Domain model (summary)
 
 **User**: name, email (unique, lowercase), passwordHash (never returned), role (`USER` | `ADMIN`), status (`ACTIVE` | `SUSPENDED`), suspendedReason, timestamps.
 
-**Listing**: type (`LOST` | `FOUND`), title, description (public), category, location (free text), eventDate, privateDetails (FOUND only; excluded from queries by default), status, createdBy, closedReason or removedReason, timestamps.
+**Listing**: type (`LOST` | `FOUND`), title, description (public), category, location (free text), eventDate, privateDetails (FOUND only; excluded from queries by default), status, createdBy, creatorSuspended (boolean, kept in sync inside the suspend and reinstate transaction so Browse can filter without a join, R-11), closedReason or removedReason, timestamps.
 
 **Claim**: listing, claimant, identifyingDetails (private), additionalInfo (optional, private), status, handoverInstructions (private, set on approval), rejectionNote (private, set on rejection), decidedAt, timestamps. Unique on (listing, claimant). Handover instructions and rejection notes are separate fields so each can be excluded on its own (A9).
 
@@ -107,12 +134,12 @@ The brief leaves the following points open. These assumptions are the working de
 | `OPEN` | Active and discoverable. FOUND listings accept claims. | LOST, FOUND |
 | `CLAIMED` | A claim was approved and the handover is pending | FOUND |
 | `RECOVERED` | The item is back with its owner | LOST, FOUND |
-| `CLOSED` | Withdrawn by its creator | LOST, FOUND |
-| `REMOVED` | Removed by an admin. Visible to admins only. | LOST, FOUND |
+| `CLOSED` | Withdrawn by its creator, or closed after a failed handover (R-3) | LOST, FOUND |
+| `REMOVED` | Removed by an admin. Hidden from Browse. The creator sees it in My listings with a badge (R-7). | LOST, FOUND |
 
 Allowed transitions:
 
-- FOUND listings: `OPEN → CLAIMED → RECOVERED` and `OPEN → CLOSED`.
+- FOUND listings: `OPEN → CLAIMED → RECOVERED`, `OPEN → CLOSED`, and `CLAIMED → CLOSED` (reason required, R-3).
 - LOST listings: `OPEN → RECOVERED` and `OPEN → CLOSED`.
 - Any status except `REMOVED` can go to `REMOVED` (admin only).
 
@@ -133,24 +160,24 @@ Diagrams are in [USER_FLOWS.md](./USER_FLOWS.md#state-diagrams).
 | FR-02 | A registered user can log in with email and password. On success the server sets an HTTP-only, `SameSite` cookie containing a signed JWT, with `Secure` enabled in production. | M |
 | FR-03 | A logged-in user can log out, which clears the auth cookie. | M |
 | FR-04 | The client can fetch the current session (`GET /api/auth/me`) to restore login state when the page reloads. | M |
-| FR-05 | Failed logins return the same generic error ("Invalid email or password") whether the email or the password was wrong. | M |
+| FR-05 | Failed logins return the same generic error ("Invalid email or password") whether the email or the password was wrong. When the email is unknown, the server still runs a bcrypt comparison against a fixed dummy hash, so response time doesn't reveal whether an account exists (R-14). | M |
 | FR-06 | Registration always creates the `USER` role. Any `role` field in the request is ignored. | M |
 | FR-07 | Admin accounts are created only by a seed script that reads credentials from environment variables. | M |
-| FR-08 | If `ALLOWED_EMAIL_DOMAIN` is set, registration is limited to that email domain. | S |
-| FR-09 | A `SUSPENDED` user cannot log in (403, "Account suspended"). The auth middleware loads the user on every request, so an existing session stops working on the user's next request after suspension. | M |
+| FR-08 | If `ALLOWED_EMAIL_DOMAIN` is set, registration is limited to that email domain (exact match, case-insensitive). Other domains get 400 with a field error (R-5). | M |
+| FR-09 | A `SUSPENDED` user cannot log in (403, code `ACCOUNT_SUSPENDED`). The auth middleware loads the user on every request, so an existing session stops working on the user's next request after suspension. | M |
 
 ### 7.2 Listings: reporting and management
 
 | ID | Requirement | Priority |
 |---|---|---|
-| FR-10 | A user can report a LOST or FOUND item with title (3–100 characters), category, public description (10–1000), location (2–120) and event date (A18). | M |
+| FR-10 | A USER can report a LOST or FOUND item with title (3–100 characters), category, public description (10–1000), location (2–120) and event date (A18). Admins get 403 (R-2). | M |
 | FR-11 | FOUND listings require **private details** (10–1000 characters). The form explains what belongs in the public fields and what belongs in the private field. LOST listings have no private details. | M |
 | FR-12 | Private details are returned **only** to the listing creator, through creator-only endpoints. They never appear in list, search or public detail responses, or in admin responses. | M |
-| FR-13 | The creator can edit a listing's public fields and private details while it is `OPEN`. | S |
-| FR-14 | The creator can close an `OPEN` listing, with an optional reason. Any pending claims are cancelled. | M |
+| FR-13 | The creator can edit a listing's public fields and private details while it is `OPEN` **and no claim of any status exists on it**. Otherwise the server returns 409 (R-4). | S |
+| FR-14 | The creator can close an `OPEN` listing (reason optional) or a `CLAIMED` listing (reason required, e.g., "Claimant never collected"). In one transaction, the listing is closed and any pending claims are cancelled. An approved claim stays `APPROVED` (R-3). | M |
 | FR-15 | The creator of a LOST listing can mark it `RECOVERED` while it is `OPEN`. | M |
 | FR-16 | The creator of a FOUND listing can mark it `RECOVERED` while it is `CLAIMED`. | M |
-| FR-17 | A user can see "My listings" with every status they created, including Closed. | M |
+| FR-17 | A user can see "My listings" with all of their listings in every status. Removed listings show a "Removed by moderator" badge. FOUND cards show the number of pending claims (R-6, R-7). | M |
 
 ### 7.3 Discovery
 
@@ -158,7 +185,7 @@ Diagrams are in [USER_FLOWS.md](./USER_FLOWS.md#state-diagrams).
 |---|---|---|
 | FR-20 | A signed-in user can browse listings in a paginated grid. Default: 12 per page, newest first. | M |
 | FR-21 | Search with a keyword (`q`) across title, description and location. The match is case-insensitive and partial, and the input is regex-escaped. | M |
-| FR-22 | Filter by type (LOST/FOUND), category and status. Non-admins can filter by `OPEN`, `CLAIMED` or `RECOVERED`. The default is `OPEN`. | M |
+| FR-22 | Filter by type (LOST/FOUND), category and status. Non-admins can filter by `OPEN`, `CLAIMED` or `RECOVERED`. Any other status returns 400 (R-9). The default is `OPEN`. Browse hides OPEN listings created by suspended users (R-11). | M |
 | FR-23 | Sort by newest or oldest (by `createdAt`). | S |
 | FR-24 | Filter by event-date range (`from`, `to`). | C |
 | FR-25 | Filters, search and page number are stored in the URL query string, so results can be bookmarked and the back button works. | S |
@@ -169,15 +196,15 @@ Diagrams are in [USER_FLOWS.md](./USER_FLOWS.md#state-diagrams).
 
 | ID | Requirement | Priority |
 |---|---|---|
-| FR-30 | A user can submit a claim on an `OPEN` FOUND listing they did not create. The claim has identifying details (20–1000 characters, required) and additional info (optional, up to 500), for example when and where they lost it. | M |
+| FR-30 | A USER can submit a claim on an `OPEN` FOUND listing they did not create. The claim has identifying details (20–1000 characters, required) and additional info (optional, up to 500), for example when and where they lost it. Admins get 403 (R-2). A listing that already has **10 PENDING claims** refuses new ones with 409 (R-5). | M |
 | FR-31 | Each user can make one claim per listing, enforced in the database (A8). | M |
-| FR-32 | The claimant can view "My claims" with each claim's status, listing summary, and decision note. | M |
+| FR-32 | The claimant can view "My claims" with each claim's status and decision note, and a minimal listing summary (title, type, status) that is always visible, even for Closed or Removed listings (R-7). | M |
 | FR-33 | The claimant can withdraw a `PENDING` claim. | S |
 | FR-34 | The listing creator can view all claims on their listing. Each claim is shown next to the listing's private details for comparison. | M |
 | FR-35 | The creator can **reject** a `PENDING` claim with an optional note. The claimant sees the note. | M |
-| FR-36 | The creator can **approve** a `PENDING` claim on an `OPEN` listing by giving handover instructions (10–500 characters, required). The approval runs as one transaction with conditional updates (A7). The listing becomes `CLAIMED`, the claim becomes `APPROVED`, and the other pending claims become `REJECTED`. Either all of these changes are applied or none are. When approvals run concurrently, exactly one succeeds and the others get 409. | M |
-| FR-37 | After approval, the approved claimant sees the handover instructions and the finder's name and email. The finder sees the claimant's name and email. No one else sees either. | M |
-| FR-38 | A "Claims to review" view lists pending claims across all of the user's FOUND listings. | S |
+| FR-36 | The creator can **approve** a `PENDING` claim on an `OPEN` listing by giving handover instructions (10–500 characters, required). The approval runs as one transaction with conditional updates (A7). The listing becomes `CLAIMED`, the claim becomes `APPROVED`, and the other pending claims become `REJECTED`. Either all of these changes are applied or none are. When approvals run concurrently, exactly one succeeds and the others get 409. Approving a claim whose claimant is suspended returns 409 (R-11). | M |
+| FR-37 | After approval, while the listing is `CLAIMED` or `RECOVERED`, the approved claimant sees the handover instructions and the finder's name and email, and the finder sees the claimant's name and email. No one else sees either. If the listing is later closed or removed, the claimant sees only the listing's status (R-10). | M |
+| FR-38 | A "Claims to review" view lists pending claims across all of the user's FOUND listings (R-6). | M |
 | FR-39 | Claim content (identifying details, additional info) is visible only to the claimant and the listing creator. | M |
 
 ### 7.5 Activity history
@@ -200,7 +227,7 @@ Diagrams are in [USER_FLOWS.md](./USER_FLOWS.md#state-diagrams).
 | FR-54 | Admin overview with counts: listings by status, and claims by status. | C |
 | FR-55 | The admin listing detail shows the listing's public fields and status, the creator's name and email, and each claim's status, timestamps, and claimant name and email. It **never** includes private details, verification text, handover instructions or rejection notes (A9). | M |
 | FR-56 | An admin can list users (name, email, role, status, join date) with search by name or email, paginated. | M |
-| FR-57 | An admin can **suspend** a USER account with a required reason, and can **reinstate** it. Admins cannot suspend other admins or themselves. Both actions are logged. A suspended user's listings and claims are not changed automatically. The admin decides separately whether to remove listings. | M |
+| FR-57 | An admin can **suspend** a USER account with a required reason, and can **reinstate** it. The checks run in this order: suspending yourself returns 400, then suspending another admin returns 403 (R-9). Both actions are logged. Activity entries are visible to admins, and the target user is listed as a participant (R-13). The suspended user's listings and claims keep their statuses. Their listings are hidden from Browse (FR-22), and their pending claims cannot be approved (FR-36). Removing listings is a separate admin decision. Build order: admin user management (FR-56, FR-57, US-17) is built **last** among the Musts and becomes a Should if time runs short (R-18). | M |
 
 ### 7.7 Cross-cutting UI
 
@@ -211,6 +238,7 @@ Diagrams are in [USER_FLOWS.md](./USER_FLOWS.md#state-diagrams).
 | FR-62 | Forms validate on the client (matching the server rules) and show the server's field-level errors. | M |
 | FR-63 | Status badges are consistent everywhere (Open, Claimed, Recovered, Closed, Removed, and the claim statuses). | M |
 | FR-64 | A 404 page appears for unknown routes and for listings the user is not allowed to see. | M |
+| FR-65 | The client reacts to API errors by their `code`, not just the HTTP status. `UNAUTHORIZED` (401) and `ACCOUNT_SUSPENDED` (403) clear the session and redirect to `/login` with a message. Any other 403 shows an inline error and **does not** log the user out (R-8). | M |
 
 ## 8. Non-functional requirements
 
@@ -224,10 +252,13 @@ Diagrams are in [USER_FLOWS.md](./USER_FLOWS.md#state-diagrams).
 | NFR-S4 | Authorization and ownership checks run on the server for every protected endpoint. The client never trusts its own role state. |
 | NFR-S5 | When a user requests a resource they may not see (e.g., someone else's claim), the server returns 404 rather than 403, so the resource's existence is not revealed. Admin-only routes return 403. |
 | NFR-S6 | `helmet` security headers. CORS allows only the configured `CLIENT_ORIGIN`, with credentials. JSON body limit of 10 kB. |
-| NFR-S7 | Rate limiting: auth endpoints allow 10 requests per 15 minutes per IP. Claim creation allows 20 per hour per user. |
+| NFR-S7 | Rate limiting: auth endpoints allow 10 requests per 15 minutes per IP. Claim creation allows 20 per hour **per user** and 30 per hour **per IP** (R-5). Locally, every request reaches Express through the Vite proxy, so all clients share one IP (see NFR-S12). |
 | NFR-S8 | Protection against NoSQL injection: Zod enforces types (no objects where strings are expected) and Mongoose `strictQuery` is enabled. User search input is regex-escaped. |
 | NFR-S9 | Secrets live only in `.env`, which is git-ignored. A `.env.example` file documents every variable. |
 | NFR-S10 | The production error handler never leaks stack traces or internal messages. |
+| NFR-S11 | CSRF: no state-changing endpoint accepts GET. Every mutation is POST, PATCH or DELETE, which is what makes `SameSite=Lax` cookies safe. Also, a mutation whose `Origin` header is present but isn't `CLIENT_ORIGIN` gets 403 `BAD_ORIGIN`. Requests with no `Origin` header (e.g., API tests, curl) are allowed (R-15). |
+| NFR-S12 | Express `trust proxy` is **off** by default. It is enabled only when the `TRUST_PROXY` environment variable is set (e.g., to a hop count once deployed behind a known proxy), so `X-Forwarded-For` cannot be spoofed to get around rate limits (R-17). |
+| NFR-S13 | The admin seed script validates `ADMIN_EMAIL` and `ADMIN_PASSWORD` with the same rules as registration. It refuses to overwrite an existing user unless run with `--force`, and never prints the password (R-17). |
 
 ### 8.2 Privacy
 
@@ -238,12 +269,13 @@ Diagrams are in [USER_FLOWS.md](./USER_FLOWS.md#state-diagrams).
 | NFR-P3 | Reporter and claimant identities are shown only under A4 and A5. |
 | NFR-P4 | Logs never include passwords, tokens, private details or claim content. |
 | NFR-P5 | Automated tests check that private details and claim content are absent from listing, search, admin and activity responses. |
+| NFR-P6 | *(Could, R-1)* Application-level AES-256-GCM encryption of `privateDetails`, `identifyingDetails`, `additionalInfo` and `handoverInstructions`, with the key in an environment variable. Start only after every Must is done and tested. Until then these fields are plaintext at rest, with no encryption at rest on a default local MongoDB (L-28). |
 
 ### 8.3 Data integrity and reliability
 
 | ID | Requirement |
 |---|---|
-| NFR-D1 | Every status change is a conditional update (`findOneAndUpdate` filtered on the expected current status). Any operation that changes more than one document runs in a MongoDB transaction (`session.withTransaction`): approving a claim; closing a listing; an admin removing a listing; and the activity entries for each. If a conditional update matches nothing, the server aborts the transaction and returns 409. A write conflict also aborts the transaction and returns 409; it is not retried automatically, so a stale decision is never applied silently. Transactions need a replica set: Atlas provides one, and tests use `MongoMemoryReplSet`. |
+| NFR-D1 | Every status change is a conditional update (`findOneAndUpdate` filtered on the expected current status). Any operation that changes more than one document runs in a MongoDB transaction (`session.withTransaction`): approving a claim; closing a listing; an admin removing a listing; and the activity entries for each. If a conditional update matches nothing, the server aborts the transaction and returns 409. A write conflict also aborts the transaction and returns 409; it is not retried automatically, so a stale decision is never applied silently. Transactions need a replica set: local development runs MongoDB as a single-node replica set, the server refuses to start against a standalone `mongod`, and tests use `MongoMemoryReplSet`. |
 | NFR-D2 | Unique indexes on `User.email` and on `Claim (listing, claimant)`. |
 | NFR-D3 | Indexes on `Listing (status, type, category, createdAt)`, `Claim (listing, status)`, `Claim (claimant)` and `ActivityLog (participants, createdAt)`. |
 | NFR-D4 | All errors use one format: `{ "error": { "code", "message", "details?" } }`, with correct HTTP status codes (400, 401, 403, 404, 409, 429, 500). |
@@ -256,7 +288,7 @@ Diagrams are in [USER_FLOWS.md](./USER_FLOWS.md#state-diagrams).
 | NFR-U1 | Responsive, mobile-first layout that works from 360 px wide up to desktop. |
 | NFR-U2 | Semantic HTML, labelled form controls, visible focus states, keyboard-operable controls. Status is never shown by colour alone. |
 | NFR-U3 | Lists are always paginated, with a server-side maximum of 50 items per page. |
-| NFR-U4 | Performance target (not yet measured): list and search responses under 500 ms p95 on Atlas M0 with up to about 1,000 listings. |
+| NFR-U4 | Performance target (not yet measured): list and search responses under 500 ms p95 on a local single-node MongoDB with up to about 1,000 listings. |
 
 ### 8.5 Maintainability and testability
 
@@ -264,7 +296,7 @@ Diagrams are in [USER_FLOWS.md](./USER_FLOWS.md#state-diagrams).
 |---|---|
 | NFR-M1 | Monorepo with `client/` and `server/`. The server is layered as routes → controllers → services → models, with Zod schemas in `validators/`. |
 | NFR-M2 | Environment config is validated with Zod at startup. The server refuses to start if config is invalid. |
-| NFR-M3 | API integration tests (Vitest + Supertest + mongodb-memory-server) cover auth, the authorization matrix (section 4), the claim lifecycle, and the privacy checks in NFR-P5. |
+| NFR-M3 | API integration tests (Vitest + Supertest + mongodb-memory-server) cover auth, the authorization matrix (section 4), the claim lifecycle, and the privacy checks in NFR-P5. They also check that `status`, `createdBy`, `role` and `claimant` in request bodies to register, listing create, listing edit and claim create are ignored (R-16). |
 | NFR-M4 | A seed script creates an admin account and optional demo data so reviewers can test by hand. |
 | NFR-M5 | The README covers setup, environment variables, scripts, the API reference, and test instructions. |
 
@@ -281,11 +313,12 @@ Acceptance criteria are written so they can be tested. Each "AC" should map to a
 - AC3: A weak password (under 8 characters, or missing a letter or a number) is rejected with a field-level error (400).
 - AC4: If the request includes `"role": "ADMIN"`, the account is still created with role `USER`.
 - AC5: The response body never includes the password hash or the token.
+- AC6: When `ALLOWED_EMAIL_DOMAIN=college.edu` is set, `a@college.edu` and `a@COLLEGE.EDU` can register, and `a@gmail.com` or `a@evil-college.edu` get 400 with a field error on `email`.
 
 **US-02 Log in and stay logged in.** *As a student, I want to log in and stay logged in across page reloads.*
 
 - AC1: Correct credentials set an HTTP-only cookie and return my profile (id, name, email, role).
-- AC2: A wrong email or a wrong password both return 401 with the same message.
+- AC2: A wrong email or a wrong password both return 401 with the same message. The server runs a bcrypt comparison in both cases (checked by a unit test on the login service, not by measuring timing).
 - AC3: After a reload, `GET /api/auth/me` restores my session. Without a valid cookie it returns 401.
 - AC4: More than 10 login attempts within 15 minutes from one IP return 429.
 
@@ -301,17 +334,20 @@ Acceptance criteria are written so they can be tested. Each "AC" should map to a
 - AC2: After creation the listing is `OPEN` and appears in Browse.
 - AC3: The private details are absent from the creation response sent to other users, from browse and search results, from the public detail endpoint, and from admin listing responses. As the creator, I can see them on my owner view.
 - AC4: An activity entry "Listing created" is recorded.
+- AC5: `status`, `createdBy` or `creatorSuspended` in the request body are ignored. The listing is `OPEN`, belongs to me, and is not marked suspended.
+- AC6: An admin who tries to create a listing gets 403.
 
 **US-05 Report a lost item.** *As an owner, I want to post a lost item so that finders on campus know to look for it.*
 
 - AC1: A LOST listing requires the same public fields and does not ask for private details.
-- AC2: No one can submit a claim on a LOST listing (400 or 409, and the claim button is hidden).
+- AC2: No one can submit a claim on a LOST listing (409, and the claim button is hidden).
 
 **US-06 Manage my listings.** *As a listing creator, I want to see and manage everything I posted.*
 
-- AC1: "My listings" shows all of my listings in every status, newest first, paginated.
-- AC2: I can edit an `OPEN` listing. Editing a non-Open listing returns 409.
+- AC1: "My listings" shows all of my listings in every status, newest first, paginated. Removed listings show a "Removed by moderator" badge, and FOUND listings show their pending-claim count.
+- AC2: I can edit an `OPEN` listing that has no claims. Editing a non-Open listing, or one with any claim (even withdrawn or rejected), returns 409.
 - AC3: I can close an `OPEN` listing. Pending claims become `CANCELLED`, and the listing no longer appears in default Browse.
+- AC3a: I can close a `CLAIMED` listing only by giving a reason. The listing becomes `CLOSED`, the approved claim stays `APPROVED`, and the claimant no longer sees the handover instructions or my contact details.
 - AC4: I can mark my LOST listing `RECOVERED` while it is `OPEN`.
 - AC5: Another user who tries to edit, close or recover my listing gets 404.
 
@@ -324,7 +360,8 @@ Acceptance criteria are written so they can be tested. Each "AC" should map to a
 - AC3: Filters for type, category and status can be combined with each other and with `q`.
 - AC4: Special characters in `q` (e.g., `.*(`) are treated as plain text and do not cause errors.
 - AC5: `limit` above 50 is capped at 50. An invalid `page` returns 400.
-- AC6: Non-admins never see `CLOSED` or `REMOVED` listings in Browse, even if they ask for them in the query.
+- AC6: Non-admins never see `CLOSED` or `REMOVED` listings in Browse. Asking for `status=CLOSED` or `status=REMOVED` returns 400.
+- AC6a: OPEN listings created by a suspended user do not appear in Browse.
 - AC7: Signed-out requests to the listings API return 401.
 
 **US-08 View item details.** *As a student, I want to see an item's details and what I can do with it.*
@@ -342,6 +379,9 @@ Acceptance criteria are written so they can be tested. Each "AC" should map to a
 - AC3: Submitting a second claim on the same listing returns 409, even if my first claim was withdrawn or rejected.
 - AC4: Claiming my own listing, a LOST listing, or a listing that is not `OPEN` is rejected.
 - AC5: At no point am I shown the listing's private details.
+- AC6: If the listing already has 10 `PENDING` claims, my claim is refused with 409.
+- AC7: An admin who tries to submit a claim gets 403.
+- AC8: `status` or `claimant` in the request body are ignored. The claim is `PENDING` and belongs to me.
 
 **US-10 Review claims.** *As a finder, I want to compare each claim with my private details so I can tell who the real owner is.*
 
@@ -352,12 +392,15 @@ Acceptance criteria are written so they can be tested. Each "AC" should map to a
 - AC5: If two approvals for different claims on one listing are sent at the same time, exactly one succeeds and the other gets 409. Afterwards the listing has exactly one `APPROVED` claim and no `PENDING` claims.
 - AC6: Deciding on a claim that is not `PENDING` returns 409.
 - AC7: If any step of the approval fails, nothing changes. The listing stays `OPEN` and every claim keeps its previous status.
+- AC8: Approving a claim whose claimant has been suspended returns 409.
+- AC9: "Claims to review" lists every `PENDING` claim across my FOUND listings, newest first.
 
 **US-11 Get my item back.** *As an approved claimant, I want to know how and where to collect my item.*
 
 - AC1: My approved claim shows the handover instructions and the finder's name and email.
 - AC2: The finder sees my name and email on the approved claim.
 - AC3: Rejected and other users never see either party's contact details.
+- AC4: If the listing is later closed or removed, my claim still shows `APPROVED` and the listing's status, but no longer shows the handover instructions or the finder's contact details.
 
 **US-12 Withdraw a claim.** *As a claimant, I want to withdraw a claim I made by mistake.*
 
@@ -394,20 +437,21 @@ Acceptance criteria are written so they can be tested. Each "AC" should map to a
 **US-17 Suspend a user.** *As an admin, I want to suspend an abusive account so that it can no longer use Retrivo.*
 
 - AC1: I can suspend an `ACTIVE` USER with a required reason. Their status becomes `SUSPENDED` and an activity entry is logged.
-- AC2: A suspended user who tries to log in gets 403 "Account suspended". If they already have a session, their next API call gets 403 and they are logged out in the UI.
-- AC3: Suspending an admin, or suspending myself, returns 403 or 400 respectively.
-- AC4: I can reinstate a suspended user, and they can log in again.
+- AC2: A suspended user who tries to log in gets 403 with code `ACCOUNT_SUSPENDED`. If they already have a session, their next API call gets the same error and the UI logs them out with a message. A USER who gets any other 403 (e.g., from an admin URL) stays logged in.
+- AC3: Suspending myself returns 400. Suspending another admin returns 403. The self check runs first.
+- AC4: I can reinstate a suspended user. They can log in again, and their OPEN listings reappear in Browse.
 
 ## 10. Scope
 
 ### In scope (MVP: Must)
 
 - Registration, login, logout and session restore with JWT in HTTP-only cookies
-- USER and ADMIN roles; admin created by seed script
+- Optional campus email domain restriction (`ALLOWED_EMAIL_DOMAIN`)
+- USER and ADMIN roles; admin created by seed script; admins are moderators only
 - LOST and FOUND reporting; private details for FOUND items
 - Browse with keyword search, type/category/status filters and pagination
 - Listing detail; My listings; close a listing; mark Recovered
-- Private claim submission, approve with handover instructions, reject with a note
+- Private claim submission, approve with handover instructions, reject with a note, "Claims to review" inbox
 - Contact reveal between finder and approved claimant only
 - Activity log with a "My activity" feed and an admin view
 - Transactional claim approval and listing close or removal
@@ -417,17 +461,20 @@ Acceptance criteria are written so they can be tested. Each "AC" should map to a
 
 ### Should (after the Musts are done, in this order)
 
-FR-33 withdraw claim → FR-38 claims-to-review inbox → FR-13 edit listing → FR-25 filters stored in URL → FR-23 sort → FR-43 listing timeline → FR-08 email domain restriction.
+FR-33 withdraw claim → FR-13 edit listing → FR-25 filters stored in URL → FR-23 sort → FR-43 listing timeline.
+
+**Build order among the Musts (R-18):** admin user management (FR-56, FR-57, US-17) comes last and becomes a Should if time runs short. The "My activity" feed (FR-41) can drop to Should if behind schedule, but activity *logging* (FR-40) stays a Must. No Should or Could work starts until every Must passes its tests.
 
 ### Could
 
-FR-24 event-date range filter, FR-54 admin stats.
+FR-24 event-date range filter, FR-54 admin stats, NFR-P6 field-level encryption (R-1).
 
 ### Explicit exclusions (out of scope for this assessment)
 
 - Image or file uploads
-- Email or push notifications, email verification, password reset
-- In-app chat or messaging
+- Email or push notifications, email verification, password reset (R-1)
+- In-app chat or threaded messaging (R-1; handover uses A5)
+- Linking a LOST listing to the FOUND listing that resolves it (R-12)
 - Automated or AI matching between lost and found items, or automatic checking of claims
 - Maps or geolocation; a fixed list of campus locations
 - Real-time updates (WebSockets)
@@ -440,5 +487,5 @@ FR-24 event-date range filter, FR-54 admin stats.
 ## 11. Open questions for review
 
 1. ~~**Deployment:**~~ **Decided:** no deployment for now. The MVP runs locally, and the Vite dev server proxies `/api` to Express so the client and API share one origin (see KNOWN_LIMITATIONS L-11).
-2. **Campus email domain:** Should registration be limited to a specific domain (FR-08)?
-3. **Assessment deliverables:** Beyond source code and these docs, what does the assessment expect (demo video, live URL, a specific README format)?
+2. ~~**Campus email domain:**~~ **Decided (R-5):** FR-08 is a Must. Which domain to use is a configuration value, left empty for local review.
+3. **Assessment deliverables (still open, W-7):** Beyond source code and these docs, what does the assessment expect (demo video, live URL, a specific README format)?

@@ -1,6 +1,6 @@
 # Retrivo: Code0 Usage Record
 
-This file records review work done with Code0 (Code-Zero, the AI coding agent in VS Code) and the **actual findings** from that work. Like [AI_ASSISTANCE_LOG.md](./AI_ASSISTANCE_LOG.md), it describes only work that has actually happened. "Developer verification" fields stay *Pending* until the developer has done and recorded the check.
+This file records review work done with Code0 (Code-Zero, the AI coding agent in VS Code) and the **actual findings** from that work. It describes only work that has actually happened. "Developer verification" fields stay *Pending* until the developer has done and recorded the check.
 
 ---
 
@@ -10,7 +10,7 @@ This file records review work done with Code0 (Code-Zero, the AI coding agent in
 |---|---|
 | **Date** | 2026-12-15 |
 | **What was asked** | Analyse the repository and documentation, and identify missing workflows, conflicting requirements, missing permissions, security issues, and unnecessary features that could threaten the 48-hour deadline. |
-| **Repository state reviewed** | Branch `main`, **no commits**. The only content is the untracked `docs/` folder: `PRD.md`, `USER_FLOWS.md`, `KNOWN_LIMITATIONS.md`, `AI_ASSISTANCE_LOG.md`. **No application code exists**, so every finding below is about the *design as documented*, not about running code. No tests were run, because there is nothing to test. |
+| **Repository state reviewed** | Branch `main`, **no commits**. The only content is the untracked `docs/` folder: `PRD.md`, `USER_FLOWS.md`, `KNOWN_LIMITATIONS.md`. **No application code exists**, so every finding below is about the *design as documented*, not about running code. No tests were run, because there is nothing to test. |
 | **How the review was done** | All four documents were read in full and cross-checked against each other and against the decisions made earlier in the same Code0 chat session. Code0's organisation index was not used: it covers committed code only, and the repository has no commits. An earlier attempt in the same session to open a Code0 planning work item failed with "could not reach its server", so no plan or work item exists yet. |
 | **Developer verification** | *Pending: the developer to decide on each finding (accept, reject, or defer) and record the decision.* |
 
@@ -79,7 +79,7 @@ These are already handled or acknowledged in the docs: regex injection and ReDoS
 | D-2 | **Email verification** | Decided in chat; excluded by the PRD | Needs a mail transport, a token lifecycle, resend and expiry handling, and extra UI. Reviewers would also have to configure SMTP or Ethereal just to register and test the app. | **Drop.** Use `ALLOWED_EMAIL_DOMAIN` (FR-08) as the "campus-only" control (S-1). |
 | D-3 | **Field-level encryption** | Decided in chat; not in the PRD | Moderate cost: a crypto utility, key config, encrypt and decrypt in services, tests. It also complicates seeding and debugging. | **Optional.** Do it only after every Must is done; until then, record S-6 as a limitation. |
 | D-4 | Images, automated matching, notifications, handover codes, WebSockets, decrypt auditing | Suggested in the earlier Code0 architecture answer, before these docs were read | All excluded by PRD §10. | **Ignore.** The earlier answer was given before these docs were read; the PRD wins. |
-| D-5 | Admin user management (FR-56, FR-57, US-17) and the per-request suspension check | PRD Must, added at the developer's request (AI_ASSISTANCE_LOG Activity 3) | A whole admin tab plus extra edge cases (C-4, C-7, W-3, P-5). | Keep it, since the developer asked for it, but build it **last** among the Musts. If time runs short, demote it to Should. |
+| D-5 | Admin user management (FR-56, FR-57, US-17) and the per-request suspension check | PRD Must, added at the developer's request during the design review (PRD A9) | A whole admin tab plus extra edge cases (C-4, C-7, W-3, P-5). | Keep it, since the developer asked for it, but build it **last** among the Musts. If time runs short, demote it to Should. |
 | D-6 | Activity log written inside every transaction (FR-40) and the "My activity" feed (FR-41) | PRD Must | Touches every mutation, and every transaction test has to account for it. | Keep the log, since the audit story matters. Consider demoting the user-facing feed (FR-41) to Should if behind. |
 | D-7 | Should and Could items (FR-23, FR-24, FR-25, FR-43, FR-54) | Should or Could | Low individual cost, but they add up. | Leave them as Should or Could, and don't start them until the Musts and their tests pass. |
 

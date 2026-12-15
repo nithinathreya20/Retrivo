@@ -14,18 +14,19 @@ Diagrams use Mermaid, which renders on GitHub.
 | `/register` | Register form | Public only |
 | `/login` | Login form (returns to the page the user was originally trying to reach) | Public only |
 | `/browse` | Search, filters, paginated listing grid | USER, ADMIN |
-| `/listings/new` | Report an item (LOST/FOUND toggle) | USER, ADMIN |
+| `/listings/new` | Report an item (LOST/FOUND toggle) | USER only (admins are moderators, R-2) |
 | `/listings/:id` | Listing detail; claim form; owner panel with private details, claims and timeline | USER, ADMIN |
-| `/listings/:id/edit` | Edit listing (Open only) *(Should)* | Creator |
-| `/me/listings` | My listings | USER, ADMIN |
-| `/me/claims` | My claims, with status, decision note, handover info | USER, ADMIN |
-| `/me/reviews` | Claims to review across my FOUND listings *(Should)* | USER, ADMIN |
-| `/me/activity` | My activity feed | USER, ADMIN |
+| `/listings/:id/edit` | Edit listing (Open and no claims yet, R-4) *(Should)* | Creator |
+| `/me/listings` | My listings (with pending-claim counts and a Removed badge) | USER |
+| `/me/claims` | My claims, with status, decision note, handover info | USER |
+| `/me/reviews` | Claims to review across my FOUND listings (Must, R-6) | USER |
+| `/me/activity` | My activity feed | USER |
 | `/admin` | Admin: Listings tab (remove), Users tab (suspend or reinstate), Activity tab | ADMIN |
 | `/admin/listings/:id` | Admin listing detail: public fields, status, creator identity, claim statuses and claimant identities. No verification data. | ADMIN |
 | `*` | 404 | Any |
 
-Navigation bar when signed in: **Browse · Report item · My listings · My claims · Activity · (Admin) · Log out**.
+Navigation bar for a USER: **Browse · Report item · My listings · Claims to review · My claims · Activity · Log out**.
+Navigation bar for an ADMIN: **Browse · Admin · Log out**. Admins don't report or claim items (R-2).
 
 ---
 
@@ -115,6 +116,10 @@ sequenceDiagram
 
 While a listing is Open, the creator can click **Close listing**. A modal asks for an optional reason, such as "Handed to campus security." On confirm, the listing becomes Closed, any pending claims are cancelled, and the listing disappears from Browse. It stays visible in My listings.
 
+**After a failed handover (R-3):** while a FOUND listing is Claimed, the creator can also click **Close listing**. Here the reason is **required**, for example "Claimant never collected." The listing becomes Closed, the approved claim stays Approved for the record, and the claimant stops seeing the handover instructions and the finder's contact details (R-10).
+
+**Editing (R-4):** the **Edit** button appears only while the listing is Open and has no claims at all. Once any claim arrives, the private details are locked, so the finder can't rewrite them to match a claim.
+
 ---
 
 ## 4. Owner flows
@@ -151,7 +156,8 @@ Filters and page number are stored in the URL query string *(Should, FR-25)*.
 | Claim status | What the claimant sees | Action |
 |---|---|---|
 | Pending | "Waiting for the finder to review" | **Withdraw** *(Should)* |
-| Approved | Handover instructions, finder's name and email, listing status (Claimed or Recovered) | Contact the finder by email |
+| Approved (listing Claimed or Recovered) | Handover instructions, finder's name and email, listing status | Contact the finder by email |
+| Approved (listing later Closed or Removed) | Listing status, plus the finder's close reason or "Removed by moderator". No handover details or contact (R-10). | None |
 | Rejected | Finder's note, or the system note | None (no resubmission, A8) |
 | Withdrawn | "You withdrew this claim" | None |
 | Cancelled | "The listing was closed or removed" | None |
@@ -186,7 +192,8 @@ Each entry links to the related listing if the user can still see it. Entries ne
    - **Reinstate:** restores a suspended user.
    - Admin accounts and the admin's own row have no actions.
 6. **Activity tab:** the platform-wide activity log, paginated.
-7. Admins cannot approve or reject claims.
+7. Admins cannot approve or reject claims, and cannot report or claim items (R-2).
+8. Suspending a user hides their Open listings from Browse and blocks approval of their pending claims (R-11). Reinstating them reverses this.
 
 ```mermaid
 flowchart LR
@@ -212,6 +219,7 @@ stateDiagram-v2
   CLAIMED --> RECOVERED: creator confirms handover
   OPEN --> RECOVERED: creator marks recovered (LOST only)
   OPEN --> CLOSED: creator closes
+  CLAIMED --> CLOSED: creator closes after failed handover (reason required)
   OPEN --> REMOVED: admin removes
   CLAIMED --> REMOVED: admin removes
   RECOVERED --> REMOVED: admin removes
@@ -242,11 +250,14 @@ stateDiagram-v2
 
 | Situation | Behaviour |
 |---|---|
-| Session expires while the user is on a page | The next API call returns 401. The client clears its auth state and redirects to `/login?next=…`. |
+| Session expires while the user is on a page | The next API call returns 401 `UNAUTHORIZED`. The client clears its auth state and redirects to `/login?next=…`. |
+| A USER gets a 403 that isn't `ACCOUNT_SUSPENDED` (e.g., they opened an admin URL) | An inline error or the 404 page. The user **stays logged in** (R-8). |
 | Listing is closed or approved while someone is writing a claim | Submitting returns 409 "This listing is no longer accepting claims". The UI shows the message and reloads the listing. |
 | Two browser tabs approve different claims on the same listing | The approvals run as transactions that both write to the listing document, so only one can commit. The other is rolled back and gets 409, and the UI reloads. Nothing is ever half-applied. |
 | User is suspended while signed in | Their next API call returns 403 "Account suspended". The client clears its auth state and shows that message on `/login`. |
 | User tries to claim a LOST listing (e.g., by calling the API directly) | 409. LOST listings are notices, not claimable items (A1). |
-| User opens another user's claim URL or a removed listing | 404 page. |
+| User opens another user's claim URL or a removed listing | 404 page. Exception: the creator of a Removed listing sees it in My listings with a badge, and a claimant sees its minimal summary in My claims (R-7). |
+| A listing already has 10 pending claims | Submitting a claim returns 409 "This item has too many pending claims, try again later" (R-5). |
+| The finder approves a claim from a user who has just been suspended | 409. The claim stays Pending, and the finder can reject it (R-11). |
 | Malformed ID in the URL | 404 page (the server answers 400 or 404, and the client shows the 404 page). |
 | Server or network error | A toast or inline error with a retry option. Form input is kept. |

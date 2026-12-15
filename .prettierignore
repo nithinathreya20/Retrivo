@@ -1,0 +1,9 @@
+node_modules
+dist
+coverage
+package-lock.json
+.remember
+# Docs are hand-maintained (tables kept as written)
+docs
+claude.md
+CLAUDE.md
