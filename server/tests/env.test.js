@@ -31,12 +31,41 @@ describe('loadEnv', () => {
     expect(() => loadEnv({ JWT_SECRET: valid.JWT_SECRET })).toThrow(/MONGODB_URI/);
   });
 
+  it('rejects the JWT_SECRET placeholder published in the old .env.example (AU-1)', () => {
+    expect(() =>
+      loadEnv({ ...valid, JWT_SECRET: 'replace-with-at-least-32-random-characters' }),
+    ).toThrow(/published example value/);
+    expect(() =>
+      loadEnv({ ...valid, JWT_SECRET: 'replace-with-something-else-but-still-long' }),
+    ).toThrow(/published example value/);
+  });
+
+  it('rejects the empty JWT_SECRET that .env.example ships with', () => {
+    expect(() => loadEnv({ ...valid, JWT_SECRET: '' })).toThrow(/JWT_SECRET/);
+  });
+
   it('rejects a JWT_SECRET shorter than 32 characters', () => {
     expect(() => loadEnv({ ...valid, JWT_SECRET: 'short' })).toThrow(/JWT_SECRET/);
   });
 
   it('lists every problem at once', () => {
     expect(() => loadEnv({})).toThrow(/MONGODB_URI[\s\S]*JWT_SECRET|JWT_SECRET[\s\S]*MONGODB_URI/);
+  });
+
+  it('normalizes ALLOWED_EMAIL_DOMAIN and rejects values that are not domains', () => {
+    expect(loadEnv({ ...valid, ALLOWED_EMAIL_DOMAIN: ' @College.EDU ' }).ALLOWED_EMAIL_DOMAIN).toBe(
+      'college.edu',
+    );
+    expect(() => loadEnv({ ...valid, ALLOWED_EMAIL_DOMAIN: 'not a domain' })).toThrow(
+      /ALLOWED_EMAIL_DOMAIN/,
+    );
+  });
+
+  it('derives the cookie lifetime from JWT_EXPIRES_IN and rejects other formats', () => {
+    expect(loadEnv(valid).JWT_EXPIRES_MS).toBe(86_400_000);
+    expect(loadEnv({ ...valid, JWT_EXPIRES_IN: '15m' }).JWT_EXPIRES_MS).toBe(900_000);
+    expect(() => loadEnv({ ...valid, JWT_EXPIRES_IN: '1 day' })).toThrow(/JWT_EXPIRES_IN/);
+    expect(() => loadEnv({ ...valid, JWT_EXPIRES_IN: '0h' })).toThrow(/JWT_EXPIRES_IN/);
   });
 
   it('returns a frozen object', () => {

@@ -9,7 +9,7 @@ describe('GET /api/health', () => {
   it('returns ok and reports the database as disconnected when no DB is connected', async () => {
     const res = await request(app).get('/api/health');
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ status: 'ok', database: 'disconnected' });
+    expect(res.body).toEqual({ data: { status: 'ok', database: 'disconnected' } });
   });
 
   it('sets security headers and hides x-powered-by', async () => {

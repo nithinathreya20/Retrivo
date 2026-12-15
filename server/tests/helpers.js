@@ -1,4 +1,5 @@
 import { loadEnv } from '../src/config/env.js';
+import { AUTH_COOKIE_NAME } from '../src/utils/authCookie.js';
 
 /** A valid test config. Individual tests can override fields. */
 export function testConfig(overrides = {}) {
@@ -9,4 +10,16 @@ export function testConfig(overrides = {}) {
     CLIENT_ORIGIN: 'http://localhost:5173',
     ...overrides,
   });
+}
+
+/** Extracts the auth cookie (name=value) from a response's Set-Cookie headers. */
+export function authCookieFrom(res) {
+  const header = (res.headers['set-cookie'] ?? []).find((c) =>
+    c.startsWith(`${AUTH_COOKIE_NAME}=`),
+  );
+  return header?.split(';')[0];
+}
+
+export function rawSetCookie(res) {
+  return (res.headers['set-cookie'] ?? []).find((c) => c.startsWith(`${AUTH_COOKIE_NAME}=`));
 }

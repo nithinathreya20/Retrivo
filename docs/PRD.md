@@ -3,10 +3,10 @@
 | Field | Value |
 |---|---|
 | Product | Retrivo, a privacy-first campus lost-and-found platform |
-| Document status | Draft v0.2 (Code0 review decisions applied, §5.1). Phase 0 scaffold exists; **no feature described here has been built or tested yet.** |
+| Document status | Draft v0.3. Code0 review decisions applied (§5.1); Phase 1 decisions added (A19–A21). **Implemented:** Phase 0 scaffold and Phase 1 accounts (FR-01 to FR-09, US-01 to US-03, the auth part of FR-60/FR-62/FR-65). Everything else is not built yet. |
 | Context | MERN-stack Software Developer Intern assessment (Frigga Cloud), 48-hour delivery window |
 | Stack | React + Vite, Tailwind CSS, React Router, Node.js, Express, MongoDB (local, single-node replica set), Mongoose, JavaScript, JWT in HTTP-only cookies, bcrypt, Zod |
-| Related docs | [USER_FLOWS.md](./USER_FLOWS.md), [KNOWN_LIMITATIONS.md](./KNOWN_LIMITATIONS.md) |
+| Related docs | [USER_FLOWS.md](./USER_FLOWS.md), [KNOWN_LIMITATIONS.md](./KNOWN_LIMITATIONS.md), [ARCHITECTURE.md](./ARCHITECTURE.md), [API_DOCUMENTATION.md](./API_DOCUMENTATION.md) |
 
 Requirement priority uses MoSCoW: **M** = Must (MVP), **S** = Should (build if time allows, in the order listed), **C** = Could (only if everything else is done).
 
@@ -89,6 +89,9 @@ The brief leaves the following points open. These assumptions are the working de
 | A16 | Can listings be edited or deleted? | The creator can **edit** a listing only while it is Open **and no claim of any status exists on it** (R-4). Listings are never hard-deleted. The creator can **close** a listing while it is Open (e.g., handed to campus security) or Claimed (e.g., the approved claimant never collected it; a reason is required, R-3). An admin can **remove** one. | Stops a finder from rewriting the private details to match a friend's claim after reading the claims. Keeps the audit trail intact. Gives the finder a way out after a failed handover. |
 | A17 | Session lifetime | The JWT expires after 1 day and there is no refresh token. Logging out clears the cookie. | Simple and safe enough for an MVP. Token revocation is a known limitation. |
 | A18 | Date of loss or find | Required, must not be in the future, and must be within the last 365 days. | Keeps data clean and prevents obvious mistakes. |
+| A19 | Campus locations (Phase 1) | Location stays **free text**. `server/src/config/referenceData.js` can hold optional location *suggestions* for the report form; the list ships **empty**. Categories (§6) live in the same file. Both are served by `GET /api/reference`; there is no reference-data CRUD. | We don't know the institution, so no place names are invented. Suggestions can reduce spelling variants (L-17) once a real campus fills them in. |
+| A20 | Response format (Phase 1) | Success responses are `{ data }`; `204` has no body. Errors are `{ error: { code, message, details? } }`, with field errors in `details.fields`. Codes are listed in API_DOCUMENTATION.md. | One shape for every endpoint, so the client handles them uniformly and branches on `code` (FR-65). |
+| A21 | Account field rules not fixed above (Phase 1) | Name: 2–60 characters. Email: at most 254 characters. Password: at most 72 bytes (bcrypt ignores the rest, so longer ones are rejected rather than silently truncated). `ALLOWED_EMAIL_DOMAIN` matches the domain exactly (subdomains rejected) and doesn't apply to the admin seed. `JWT_EXPIRES_IN` takes forms like `15m`, `12h`, `1d` and also sets the cookie lifetime. Login and register have separate rate-limit counters per IP; only failed logins count toward the login limit. | Concrete, testable rules where FR-01 to FR-09 were silent. |
 
 ### 5.1 Decisions from the Code0 design review (2026-12-15)
 
@@ -119,7 +122,7 @@ The developer accepted the resolutions recommended in [CODE0_USAGE.md](./CODE0_U
 
 **User**: name, email (unique, lowercase), passwordHash (never returned), role (`USER` | `ADMIN`), status (`ACTIVE` | `SUSPENDED`), suspendedReason, timestamps.
 
-**Listing**: type (`LOST` | `FOUND`), title, description (public), category, location (free text), eventDate, privateDetails (FOUND only; excluded from queries by default), status, createdBy, creatorSuspended (boolean, kept in sync inside the suspend and reinstate transaction so Browse can filter without a join, R-11), closedReason or removedReason, timestamps.
+**Listing**: type (`LOST` | `FOUND`), title, description (public), category, location (free text; optional configured suggestions, A19), eventDate, privateDetails (FOUND only; excluded from queries by default), status, createdBy, creatorSuspended (boolean, kept in sync inside the suspend and reinstate transaction so Browse can filter without a join, R-11), closedReason or removedReason, timestamps.
 
 **Claim**: listing, claimant, identifyingDetails (private), additionalInfo (optional, private), status, handoverInstructions (private, set on approval), rejectionNote (private, set on rejection), decidedAt, timestamps. Unique on (listing, claimant). Handover instructions and rejection notes are separate fields so each can be excluded on its own (A9).
 
@@ -252,7 +255,7 @@ Diagrams are in [USER_FLOWS.md](./USER_FLOWS.md#state-diagrams).
 | NFR-S4 | Authorization and ownership checks run on the server for every protected endpoint. The client never trusts its own role state. |
 | NFR-S5 | When a user requests a resource they may not see (e.g., someone else's claim), the server returns 404 rather than 403, so the resource's existence is not revealed. Admin-only routes return 403. |
 | NFR-S6 | `helmet` security headers. CORS allows only the configured `CLIENT_ORIGIN`, with credentials. JSON body limit of 10 kB. |
-| NFR-S7 | Rate limiting: auth endpoints allow 10 requests per 15 minutes per IP. Claim creation allows 20 per hour **per user** and 30 per hour **per IP** (R-5). Locally, every request reaches Express through the Vite proxy, so all clients share one IP (see NFR-S12). |
+| NFR-S7 | Rate limiting: per IP, login allows 10 failed attempts per 15 minutes and register 10 attempts per 15 minutes, on separate counters. Claim creation allows 20 per hour **per user** and 30 per hour **per IP** (R-5). Locally, every request reaches Express through the Vite proxy, so all clients share one IP (see NFR-S12). |
 | NFR-S8 | Protection against NoSQL injection: Zod enforces types (no objects where strings are expected) and Mongoose `strictQuery` is enabled. User search input is regex-escaped. |
 | NFR-S9 | Secrets live only in `.env`, which is git-ignored. A `.env.example` file documents every variable. |
 | NFR-S10 | The production error handler never leaks stack traces or internal messages. |
@@ -476,7 +479,7 @@ FR-24 event-date range filter, FR-54 admin stats, NFR-P6 field-level encryption 
 - In-app chat or threaded messaging (R-1; handover uses A5)
 - Linking a LOST listing to the FOUND listing that resolves it (R-12)
 - Automated or AI matching between lost and found items, or automatic checking of claims
-- Maps or geolocation; a fixed list of campus locations
+- Maps or geolocation; a *required* fixed list of campus locations (optional suggestions are configurable, A19)
 - Real-time updates (WebSockets)
 - SSO or campus identity provider integration; multi-campus or multi-tenant support
 - Changing user roles, deleting users, admin claim decisions, appeals or disputes

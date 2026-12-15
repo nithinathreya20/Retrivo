@@ -1,6 +1,6 @@
 # Retrivo: User Flows
 
-Status: draft, written before implementation. These flows describe intended behaviour; none of it is built yet. Requirement IDs (FR-xx, US-xx, Ax) refer to [PRD.md](./PRD.md).
+Status: draft. The authentication flows (§2) are implemented as of Phase 1; everything else describes intended behaviour and is not built yet. Until then the navigation bar shows only links to pages that exist (Browse and, for admins, Admin, both placeholders), and `/browse` and `/admin` are placeholders. Requirement IDs (FR-xx, US-xx, Ax) refer to [PRD.md](./PRD.md).
 
 Diagrams use Mermaid, which renders on GitHub.
 
