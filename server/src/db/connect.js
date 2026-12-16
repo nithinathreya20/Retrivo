@@ -32,3 +32,22 @@ export async function connectDB(uri) {
 export async function disconnectDB() {
   await mongoose.disconnect();
 }
+
+/**
+ * Waits until every model's indexes exist, and fails if one can't be built
+ * (for example a unique index over data that already has duplicates). Without
+ * this, Mongoose builds indexes in the background and a failure is silent, so
+ * the server could run without the unique indexes it relies on (Code0 CL-1).
+ */
+export async function ensureIndexes(models = Object.values(mongoose.models)) {
+  for (const model of models) {
+    try {
+      await model.init();
+      await model.createIndexes();
+    } catch (err) {
+      throw new Error(`Could not build the indexes for ${model.modelName}: ${err.message}`, {
+        cause: err,
+      });
+    }
+  }
+}

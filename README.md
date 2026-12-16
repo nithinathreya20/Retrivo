@@ -14,6 +14,7 @@ A privacy-first campus lost-and-found platform. Students report lost and found i
 - [Database](docs/DATABASE.md)
 - [Progress checklist](docs/PROGRESS.md)
 - [Testing](docs/TESTING.md)
+- [Code0 usage](docs/CODE0_USAGE.md): the independent Code0 reviews of this project
 
 ## Tech stack
 
@@ -35,7 +36,8 @@ server/   Express API, layered: routes -> controllers -> services -> models
     services/     business logic
     utils/        shared helpers (errors, auth cookie)
     validators/   Zod request schemas
-  scripts/  seed-admin.js
+  scripts/  seed-admin.js (admin account), seed-demo.js (demo data),
+            explain-browse.js (Browse query plans, in-memory DB)
   tests/    Vitest + Supertest integration tests
 docs/     product and design documentation
 ```
@@ -62,6 +64,19 @@ npm run seed:admin -w server -- --force    # resets that account as an active ad
 ```
 
 The script never prints the password. You can remove the three values from `.env` afterwards.
+
+### Demo data
+
+For a quick demo, fill an empty development database with three accounts, six listings (LOST and FOUND), one pending claim and one approved claim:
+
+```bash
+DEMO_PASSWORD='choose-one-8+chars' npm run seed:demo -w server
+```
+
+- The accounts are `demo.finder`, `demo.owner` and `demo.student` at `example.edu`, or at `ALLOWED_EMAIL_DOMAIN` if that is set. All three use `DEMO_PASSWORD`, which the script never prints.
+- Log in as **demo.finder** to review the pending claim on "Black phone in a blue case". **demo.student**'s claim on "Blue water bottle" is already approved, so both of them see each other's contact details.
+- The data goes through the real services, so it follows every rule and writes activity entries.
+- It refuses to run if the demo accounts already exist, and with `NODE_ENV=production`.
 
 ### Campus email domain
 
@@ -113,6 +128,7 @@ The server checks its environment on startup and exits with a list of problems i
 | `npm test`                            | Runs the server tests, then the client tests                     |
 | `npm run test:server` / `test:client` | Runs one suite                                                   |
 | `npm run seed:admin -w server`        | Creates the admin account (see above)                            |
+| `npm run seed:demo -w server`         | Adds demo accounts, listings and claims (see above)              |
 | `npm run db:explain -w server`        | Shows how MongoDB runs Browse queries (throwaway in-memory DB)   |
 | `npm run lint`                        | ESLint across client and server                                  |
 | `npm run format` / `format:check`     | Prettier                                                         |

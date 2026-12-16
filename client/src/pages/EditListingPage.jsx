@@ -8,7 +8,7 @@ import Spinner from '../components/Spinner.jsx';
 import ErrorState from '../components/ErrorState.jsx';
 import NotFoundPage from './NotFoundPage.jsx';
 
-/** Edit (FR-13): creator only, while the listing is Open. The server enforces both. */
+/** Edit (FR-13): creator only, while the listing is Open and has no claims (R-4). The server enforces all three. */
 export default function EditListingPage() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -25,11 +25,18 @@ export default function EditListingPage() {
     return <Spinner label="Loading listing…" />;
   }
 
-  if (listing.status !== 'OPEN') {
+  // R-4 (Code0 CL-2): once any claim exists the server refuses edits, so say so
+  // here instead of letting the user fill in the form and get a 409 on save.
+  const locked = listing.status === 'OPEN' && listing.claimCount > 0;
+  if (listing.status !== 'OPEN' || locked) {
     return (
       <section className="mx-auto max-w-md text-center">
         <h1 className="text-2xl font-semibold">This listing can&apos;t be edited</h1>
-        <p className="mt-2 text-slate-600">Only open listings can be edited.</p>
+        <p className="mt-2 text-slate-600">
+          {locked
+            ? 'Someone has already claimed this item, so its details are locked. This keeps the private details from being changed to match a claim.'
+            : 'Only open listings can be edited.'}
+        </p>
         <Link to={`/listings/${id}`} className="mt-4 inline-block text-indigo-600 hover:underline">
           Back to the listing
         </Link>

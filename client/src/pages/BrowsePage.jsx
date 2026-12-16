@@ -76,7 +76,20 @@ export default function BrowsePage() {
     return <Navigate replace to={{ search: next.toString() ? `?${next}` : '' }} />;
   }
 
-  const hasFilters = FILTER_KEYS.some((key) => key !== 'page' && searchParams.get(key));
+  // Text still waiting for the debounce counts too, so Clear filters is offered
+  // as soon as something is typed.
+  const hasFilters =
+    Boolean(keyword.trim() || location.trim()) ||
+    FILTER_KEYS.some((key) => key !== 'page' && searchParams.get(key));
+
+  // SD-4: empty the text inputs as well as the URL. Otherwise a keyword typed
+  // less than SEARCH_DEBOUNCE_MS ago is still waiting, and would be written
+  // back to the URL right after the clear.
+  function clearFilters() {
+    setKeyword('');
+    setLocation('');
+    updateParams(() => new URLSearchParams());
+  }
   const select =
     'mt-1 block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm shadow-sm focus:outline-none focus:ring-2 focus:ring-indigo-500';
 
@@ -218,7 +231,7 @@ export default function BrowsePage() {
           {hasFilters && (
             <button
               type="button"
-              onClick={() => updateParams(() => new URLSearchParams())}
+              onClick={clearFilters}
               className="rounded-md border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
             >
               Clear filters

@@ -78,7 +78,6 @@ export async function createListing(user, input) {
   });
 }
 
-/** Browse and search (FR-20 to FR-23, US-07). Private details are never selected. */
 /**
  * The Browse filter and sort (FR-20 to FR-24). Every condition is ANDed: a
  * keyword, filters and a date range narrow the results together. User text is
@@ -97,8 +96,15 @@ export function buildBrowseQuery({ q, type, category, location, status, from, to
     filter.eventDate = { ...(from && { $gte: from }), ...(to && { $lte: to }) };
   }
   if (q) {
-    const pattern = new RegExp(escapeRegex(q), 'i');
-    filter.$or = [{ title: pattern }, { description: pattern }, { location: pattern }];
+    // Every word must appear somewhere (title, description or location), in any
+    // order and not necessarily together: "blue bottle" finds "Blue water bottle".
+    const words = q.split(/\s+/).filter(Boolean);
+    const clauses = words.map((word) => {
+      const pattern = new RegExp(escapeRegex(word), 'i');
+      return { $or: [{ title: pattern }, { description: pattern }, { location: pattern }] };
+    });
+    if (clauses.length === 1) Object.assign(filter, clauses[0]);
+    else if (clauses.length > 1) filter.$and = clauses;
   }
   // _id breaks ties between equal createdAt values, so pages never overlap.
   const direction = sort === 'oldest' ? 1 : -1;

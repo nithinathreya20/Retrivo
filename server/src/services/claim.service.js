@@ -64,11 +64,15 @@ function isVisibleTo(listing, user) {
  *      than 10 pending claims: one conditional update that also increments
  *      its claim counters. Simultaneous submissions all write this document,
  *      so the cap can't be overshot.
- *   2. The claim is inserted. The unique (listing, claimant) index makes a
- *      second claim by the same user fail, even a simultaneous one (A8).
- *   3. The activity entry.
+ *   2. No claim by this user exists on the listing yet. Checked again here,
+ *      after step 1: simultaneous submissions all write the listing, so they
+ *      take turns, and the one that retries sees the claim the other committed.
+ *   3. The claim is inserted. The unique (listing, claimant) index is a second
+ *      guard against a duplicate (A8), in case the check above is ever bypassed.
+ *   4. The activity entry.
  * The checks before the transaction only give clearer messages; the
- * conditional update and the unique index are what enforce the rules.
+ * conditional update, the in-transaction check and the unique index are what
+ * enforce the rules (Code0 CL-1).
  */
 export async function submitClaim(listingId, user, input) {
   assertObjectId(listingId, LISTING_NOT_FOUND);
@@ -100,6 +104,9 @@ export async function submitClaim(listingId, user, input) {
         throw AppError.conflict(
           current?.status === LISTING_STATUS.OPEN ? MESSAGES.tooMany : MESSAGES.notAccepting,
         );
+      }
+      if (await Claim.exists({ listing: updated._id, claimant: user._id }).session(session)) {
+        throw AppError.conflict(MESSAGES.alreadyClaimed);
       }
 
       // Only validated fields from the body; claimant, listing and status are

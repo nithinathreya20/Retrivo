@@ -7,7 +7,8 @@
  *   npm run db:explain -w server -- 20000   # another size
  *
  * For each query it prints the index used, whether MongoDB had to sort in
- * memory, and how many index keys and documents it read to return one page.
+ * memory, how many index keys and documents it read to return one page, and
+ * how many documents the total count (all matches, no page) had to read.
  * The results behind the index decisions are in docs/DATABASE.md.
  */
 import mongoose from 'mongoose';
@@ -22,6 +23,11 @@ const PAGE_SIZE = 12;
 const INDEX_SETS = {
   'no secondary indexes': [],
   'Phase 2 index': [{ status: 1, type: 1, category: 1, createdAt: -1 }],
+  'Phase 3 indexes': [
+    { status: 1, createdAt: -1, _id: -1 },
+    { status: 1, type: 1, createdAt: -1, _id: -1 },
+    { status: 1, category: 1, createdAt: -1, _id: -1 },
+  ],
   'current schema': Listing.schema
     .indexes()
     .map(([keys]) => keys)
@@ -98,6 +104,26 @@ function summarize(explain) {
   };
 }
 
+/**
+ * Documents read by the total count. countDocuments() runs this same
+ * $match + $group pipeline; it can skip fetching only when every condition can
+ * be checked from the index keys.
+ */
+async function countDocsRead(filter) {
+  const explain = await Listing.aggregate([
+    { $match: filter },
+    { $group: { _id: 1, n: { $sum: 1 } } },
+  ]).explain('executionStats');
+  let docs = 0;
+  (function walk(node) {
+    if (!node || typeof node !== 'object') return;
+    if (typeof node.totalDocsExamined === 'number') docs = Math.max(docs, node.totalDocsExamined);
+    if (typeof node.docsExamined === 'number') docs = Math.max(docs, node.docsExamined);
+    Object.values(node).forEach(walk);
+  })(explain);
+  return docs;
+}
+
 async function main() {
   const server = await MongoMemoryServer.create();
   await mongoose.connect(server.getUri('explain'), { autoIndex: false });
@@ -118,7 +144,7 @@ async function main() {
           .skip((page - 1) * PAGE_SIZE)
           .limit(PAGE_SIZE)
           .explain('executionStats');
-        rows[name] = summarize(explain);
+        rows[name] = { ...summarize(explain), countDocsRead: await countDocsRead(filter) };
       }
       console.table(rows);
     }

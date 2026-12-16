@@ -927,6 +927,100 @@ describe('concurrency (A7, NFR-D1, US-10 AC5)', () => {
   });
 });
 
+// The three races Code0 probed in its claims review (Activity 6), kept as
+// regression tests. Each round checks that the listing and its claims agree.
+describe('races between claims and other actions (Code0 Activity 6)', () => {
+  async function expectConsistent(listingId) {
+    const listing = await Listing.findById(listingId).lean();
+    const claims = await Claim.find({ listing: listingId }).lean();
+    const pending = claims.filter((claim) => claim.status === 'PENDING').length;
+    expect(listing.claimCount).toBe(claims.length);
+    expect(listing.pendingClaimCount).toBe(pending);
+    return { listing, claims };
+  }
+
+  it('approve and a new claim by another user: never a pending claim on a claimed listing', async () => {
+    for (let round = 0; round < 5; round += 1) {
+      const { finder, listing, claimants } = await scenario(1);
+      const latecomer = await makeUser();
+
+      const [approval, late] = await Promise.all([
+        approve(finder.cookie, claimants[0].claim.id),
+        as(latecomer.cookie).post(`/api/listings/${listing.id}/claims`, claimBody()),
+      ]);
+      expect(approval.status).toBe(200);
+      expect([201, 409]).toContain(late.status);
+
+      const { listing: stored, claims } = await expectConsistent(listing.id);
+      expect(stored.status).toBe('CLAIMED');
+      const statuses = claims.map((claim) => claim.status).sort();
+      // The late claim either lost (409) or committed first and was then rejected.
+      expect(statuses).toEqual(late.status === 201 ? ['APPROVED', 'REJECTED'] : ['APPROVED']);
+    }
+  });
+
+  it('approve and a withdrawal by a competing claimant: both end decided, counters agree', async () => {
+    for (let round = 0; round < 5; round += 1) {
+      const { finder, listing, claimants } = await scenario(2);
+
+      const [approval, withdrawal] = await Promise.all([
+        approve(finder.cookie, claimants[0].claim.id),
+        as(claimants[1].cookie).post(`/api/claims/${claimants[1].claim.id}/withdraw`),
+      ]);
+      expect(approval.status).toBe(200);
+      expect([200, 409]).toContain(withdrawal.status);
+
+      const { listing: stored } = await expectConsistent(listing.id);
+      expect(stored.status).toBe('CLAIMED');
+      const other = await Claim.findById(claimants[1].claim.id).lean();
+      expect(other.status).toBe(withdrawal.status === 200 ? 'WITHDRAWN' : 'REJECTED');
+    }
+  });
+
+  it('editing private details and the first claim: the edit lock is never bypassed', async () => {
+    const EDITED = 'Edited private details written during the race';
+    for (let round = 0; round < 5; round += 1) {
+      const finder = await makeUser();
+      const claimant = await makeUser();
+      const listing = await createListing(finder.cookie);
+
+      const [edit, claim] = await Promise.all([
+        as(finder.cookie).patch(`/api/listings/${listing.id}`, { privateDetails: EDITED }),
+        as(claimant.cookie).post(`/api/listings/${listing.id}/claims`, claimBody()),
+      ]);
+      expect(claim.status).toBe(201);
+      expect([200, 409]).toContain(edit.status);
+
+      const stored = await Listing.findById(listing.id).select('+privateDetails').lean();
+      // 200: the edit committed before the claim. 409: the claim came first and
+      // the edit was refused, so the private details are the original ones.
+      expect(stored.privateDetails).toBe(edit.status === 200 ? EDITED : SECRET);
+      await expectConsistent(listing.id);
+    }
+  });
+
+  it('two simultaneous claims by one user make one claim even without the unique index (CL-1)', async () => {
+    await Claim.collection.dropIndex('listing_1_claimant_1');
+    try {
+      for (let round = 0; round < 5; round += 1) {
+        const finder = await makeUser();
+        const claimant = await makeUser();
+        const listing = await createListing(finder.cookie);
+
+        const results = await Promise.all([
+          as(claimant.cookie).post(`/api/listings/${listing.id}/claims`, claimBody()),
+          as(claimant.cookie).post(`/api/listings/${listing.id}/claims`, claimBody()),
+        ]);
+        expect(results.map((r) => r.status).sort()).toEqual([201, 409]);
+        expect(await Claim.countDocuments({ listing: listing.id })).toBe(1);
+        await expectConsistent(listing.id);
+      }
+    } finally {
+      await Claim.createIndexes();
+    }
+  });
+});
+
 describe('transaction rollback (US-10 AC7)', () => {
   it('rolls back the listing change when the claim update fails mid-approval', async () => {
     const { finder, listing, claimants } = await scenario(2);

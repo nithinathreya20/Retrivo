@@ -1,6 +1,6 @@
 # Retrivo: Testing
 
-Status as of 2026-12-15, after the integration and QA pass ("Phase 5"). Every number below comes from an actual run. Requirement IDs refer to [PRD.md](./PRD.md); limitation IDs to [KNOWN_LIMITATIONS.md](./KNOWN_LIMITATIONS.md).
+Status as of 2026-12-16, after the integration and QA pass ("Phase 5") and the fixes from Code0's final review. Every number below comes from an actual run. Requirement IDs refer to [PRD.md](./PRD.md); limitation IDs to [KNOWN_LIMITATIONS.md](./KNOWN_LIMITATIONS.md).
 
 ## 1. How to run
 
@@ -15,16 +15,16 @@ npm run build        # client production build
 
 The server tests start their own in-memory MongoDB replica set (`mongodb-memory-server`). The first run downloads a MongoDB binary, so it needs internet access (L-24). They never touch your local `retrivo` database.
 
-## 2. Results (2026-12-15)
+## 2. Results (2026-12-16)
 
 | Check | Result |
 |---|---|
-| Server tests | **236 passed**, 11 files |
-| Client tests | **96 passed**, 5 files |
+| Server tests | **253 passed**, 13 files |
+| Client tests | **102 passed**, 5 files |
 | ESLint | clean |
 | Prettier | clean |
 | Client build | succeeds (JS 378 kB, 114 kB gzipped) |
-| Browser end-to-end run (§4) | **45 of 45 checks passed**, in three consecutive runs after the last fix |
+| Browser end-to-end run (§4) | **45 of 45 checks passed**, in three consecutive runs after the last fix (2026-12-15; not repeated after the 2026-12-16 fixes) |
 
 ## 3. Automated suites
 
@@ -36,14 +36,16 @@ Vitest and Supertest drive the real Express app against a one-member in-memory r
 |---|---|
 | `env.test.js` | Config validation; the published example secret is refused |
 | `connect.test.js` | A standalone MongoDB is refused with setup instructions; a replica set commits a transaction |
-| `app.test.js` | Security headers, CORS allowlist, health check (503 without a database), malformed JSON, oversized and unsupported bodies, `trust proxy` |
+| `app.test.js` | Security headers, CORS allowlist, health check (503 without a database), malformed JSON, oversized and unsupported bodies, `trust proxy`, an error after the response started is passed on (AR-8) |
 | `auth.test.js` | Register, login, logout, `/me`; password hashing; duplicate and invalid email; missing, invalid, forged and expired tokens; `alg: none`; suspension; roles; origin check; rate limits |
 | `adminSeed.test.js` | The admin bootstrap script; it can't be reached over HTTP |
 | `listings.test.js` | Create and validation, mass assignment, privacy of every response, the private endpoint, ownership (404 for others), filters, pagination, NoSQL-style query input, state transitions, simultaneous closes, create rate limit |
-| `search.test.js` | Real queries against a fixed data set: keyword in title and description, case and partial matches, private details never matched, every filter alone and combined, date range, both sorts and the `_id` tie-break, page metadata, every invalid parameter |
-| `claims.test.js` | Submit rules, one claim per user, the 10-pending cap, claim rate limits, who may read or decide each claim, privacy of every claim response, contact reveal, approve, reject, withdraw, edit lock, cancel on close, **simultaneous approvals** (5 rounds), approve against close and against reject, **rollback** when a step or the audit write fails, append-only activity log |
+| `search.test.js` | Real queries against a fixed data set: keyword in title and description, case and partial matches, **several words in any order and across fields** (SD-1), private details never matched, every filter alone and combined, date range, both sorts and the `_id` tie-break, page metadata, every invalid parameter |
+| `claims.test.js` | Submit rules, one claim per user, the 10-pending cap, claim rate limits, who may read or decide each claim, privacy of every claim response, contact reveal, approve, reject, withdraw, edit lock, cancel on close, **simultaneous approvals** (5 rounds), approve against close and against reject, **the three races from Code0's claims review** (approve against a new claim, against a withdrawal, and an edit against the first claim; 5 rounds each), **a double claim with the unique index dropped** (CL-1), **rollback** when a step or the audit write fails, append-only activity log |
 | `workflow.test.js` | **The whole journey over HTTP with real cookies**: register, logout and log in again, report FOUND, a second user discovers it with search and filters, two users claim, the finder compares, approves one, everyone's view updates, a late claim and a second approval are refused, recover. Also LOST create, edit, close and My listings, and refusal of missing, forged and cross-origin sessions |
 | `outage.test.js` | **A real outage**: the database is stopped while the API keeps running. Health answers 503; authenticated reads, Browse and login answer 503 `SERVICE_UNAVAILABLE` with a plain message and no host, port or driver text; each failure is logged as one line |
+| `indexes.test.js` | Startup refuses to run when a unique index can't be built (CL-1); My listings and the default Browse are answered from their indexes without an in-memory sort (SD-2, SD-3) |
+| `demoSeed.test.js` | The demo data script: three USER accounts with hashed passwords, six listings, a pending and an approved claim; campus domain; refuses to run twice or with a weak password |
 | `production.test.js` | `NODE_ENV=production`: cookie `HttpOnly`, `SameSite=Lax` and `Secure`, cleared with the same flags; only the configured origin allowed; unexpected errors hidden behind "Something went wrong"; helmet headers (HSTS, CSP, frame options) |
 
 ### 3.2 Client (`client/src/**/*.test.*`)
@@ -53,8 +55,8 @@ Vitest, jsdom and React Testing Library render the real route table inside the r
 | File | What it covers |
 |---|---|
 | `lib/validation.test.js` | Login and register checks, `safeNextPath` |
-| `auth/auth.test.jsx` | Session restore and its loading state, protected and role-only routes, nav by role, login and register errors, safe `next`, logout success and failure, session-ending error codes |
-| `pages/listings.test.jsx` | Browse filters in the URL, debounced search, page reset, outdated responses ignored, date range, past-the-end and invalid pages, report form, private details only for the owner, edit diff, close |
+| `auth/auth.test.jsx` | Session restore and its loading state, **server unreachable or 503 at startup shows a retry instead of signing out** (AU-7), protected and role-only routes, nav by role, login and register errors, safe `next`, logout success and failure, session-ending error codes |
+| `pages/listings.test.jsx` | Browse filters in the URL, debounced search, **Clear filters during the debounce** (SD-4), page reset, outdated responses ignored, date range, past-the-end and invalid pages, report form, private details only for the owner, edit diff, **edit page locked once claimed** (CL-2), close |
 | `pages/claims.test.jsx` | Claim form validation and body (never the URL), one request per double click, own-claim panel and withdraw, review panel next to the private details, approve and reject confirmations, server 409, edit lock, My claims, Claims to review |
 | `pages/integration.test.jsx` | Added in the QA pass: `#claims` deep link focuses the claims; focus moves into each confirmation and the claim form; Lost/Found arrow keys; skip link; double click on Report and Log in sends one request; **session expiring mid-use** goes to login with a notice and `next`; **network failure** shows a message and retry; **503** shows the server's message without logging out; health 503 in the dev check; **two filters changed in the same render both kept** |
 
@@ -63,6 +65,7 @@ Vitest, jsdom and React Testing Library render the real route table inside the r
 A test that can't fail proves nothing, so key tests were checked by breaking the code on purpose, running the suite, and restoring it. Each break below made at least one test fail:
 
 - Claims: the listing `OPEN` condition, the claim `PENDING` condition, rejecting competitors, the claimant/creator check, the contact condition, the edit lock, cancelling on close, and the client's double-submit guards and validation.
+- Code0 final review (2026-12-16): removing the in-transaction duplicate check failed the CL-1 test; searching `q` as one phrase failed 3 multi-word tests (SD-1); and the 5 new client tests all failed against the previous BrowsePage, EditListingPage and AuthProvider (SD-4, CL-2, AU-7). Code0 had only traced SD-4 in the code; this run reproduced it.
 - QA pass: the database-outage 503 mapping (3 failures), the `#claims` jump, focus on open (2), arrow keys, the health 503 in the client, and the disabled Report button.
 
 ## 4. Browser end-to-end run

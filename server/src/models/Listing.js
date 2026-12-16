@@ -60,16 +60,21 @@ const listingSchema = new mongoose.Schema(
 // exact status and sorts by createdAt then _id. Each index puts the equality
 // fields first and the sort fields next, so MongoDB reads entries already in
 // page order and stops after one page instead of sorting in memory.
+// creatorSuspended comes last in each status index: the default Open filter
+// also checks it (R-11), and having it in the key lets MongoDB answer that
+// condition from the index alone. Without it the Browse total count had to
+// fetch every open listing (Code0 SD-2).
 // Every Browse query without a type or category filter (also oldest-first,
 // which reads this index backwards):
-listingSchema.index({ status: 1, createdAt: -1, _id: -1 });
+listingSchema.index({ status: 1, createdAt: -1, _id: -1, creatorSuspended: 1 });
 // The Lost/Found filter:
-listingSchema.index({ status: 1, type: 1, createdAt: -1, _id: -1 });
+listingSchema.index({ status: 1, type: 1, createdAt: -1, _id: -1, creatorSuspended: 1 });
 // The category filter (also used when type and category are both set):
-listingSchema.index({ status: 1, category: 1, createdAt: -1, _id: -1 });
+listingSchema.index({ status: 1, category: 1, createdAt: -1, _id: -1, creatorSuspended: 1 });
 // No index on location or title/description: their search is an unanchored,
 // case-insensitive regex (A13), which can't use index bounds.
-// My listings.
-listingSchema.index({ createdBy: 1, createdAt: -1 });
+// My listings: _id is part of the sort, so it must be in the index too, or
+// MongoDB sorts in memory (Code0 SD-3).
+listingSchema.index({ createdBy: 1, createdAt: -1, _id: -1 });
 
 export const Listing = mongoose.models.Listing ?? mongoose.model('Listing', listingSchema);

@@ -33,8 +33,10 @@ export function notFoundHandler(req, res, next) {
  */
 export function createErrorHandler({ isProduction }) {
   // Express identifies error handlers by their four-argument signature.
-  // eslint-disable-next-line no-unused-vars
   return function errorHandler(err, req, res, next) {
+    // AR-8: a response that has started can't be replaced by an error body.
+    // Express's default handler then closes the connection.
+    if (res.headersSent) return next(err);
     if (err instanceof AppError) {
       return res.status(err.status).json({
         error: {

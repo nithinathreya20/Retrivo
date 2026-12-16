@@ -5,6 +5,48 @@ import { api } from '../lib/api.js';
 import { jsonResponse, meAs, mockApi, renderApp, users } from '../test/utils.jsx';
 
 describe('session restore on startup (FR-04)', () => {
+  it('does not sign the user out when the server cannot be reached, and retries (AU-7)', async () => {
+    let reachable = false;
+    mockApi({
+      'GET /api/auth/me': () => {
+        if (!reachable) throw new TypeError('Failed to fetch');
+        return jsonResponse(200, { data: { user: users.user } });
+      },
+    });
+    const { router } = renderApp('/browse');
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not reach the server');
+    expect(router.state.location.pathname).toBe('/browse');
+
+    reachable = true;
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('heading', { name: 'Browse listings' })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/browse');
+  });
+
+  it('shows "temporarily unavailable" for a 503 on the session check, not the login page', async () => {
+    mockApi({
+      'GET /api/auth/me': () =>
+        jsonResponse(503, {
+          error: { code: 'SERVICE_UNAVAILABLE', message: 'Retrivo is temporarily unavailable.' },
+        }),
+    });
+    const { router } = renderApp('/browse');
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('temporarily unavailable');
+    expect(router.state.location.pathname).toBe('/browse');
+  });
+
+  it('treats a suspended account on the session check as signed out', async () => {
+    mockApi({
+      'GET /api/auth/me': () =>
+        jsonResponse(403, { error: { code: 'ACCOUNT_SUSPENDED', message: 'Suspended' } }),
+    });
+    const { router } = renderApp('/browse');
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/login'));
+  });
+
   it('shows a loading state, not a redirect, while /auth/me is pending', async () => {
     let resolveMe;
     mockApi({ 'GET /api/auth/me': () => new Promise((resolve) => (resolveMe = resolve)) });

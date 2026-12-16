@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
 import { createApp } from '../src/app.js';
+import { createErrorHandler } from '../src/middleware/errorHandler.js';
 import { testConfig } from './helpers.js';
 
 const app = createApp(testConfig());
@@ -41,6 +42,16 @@ describe('trust proxy', () => {
 });
 
 describe('error handling', () => {
+  it('passes an error on to Express when the response has already started (AR-8)', () => {
+    const handler = createErrorHandler({ isProduction: false });
+    const res = { headersSent: true, status: vi.fn(), json: vi.fn() };
+    const next = vi.fn();
+    const err = new Error('stream broke');
+    handler(err, {}, res, next);
+    expect(next).toHaveBeenCalledWith(err);
+    expect(res.status).not.toHaveBeenCalled();
+  });
+
   it('returns the standard error shape for unknown API routes', async () => {
     const res = await request(app).get('/api/does-not-exist');
     expect(res.status).toBe(404);

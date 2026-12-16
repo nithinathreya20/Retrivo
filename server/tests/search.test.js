@@ -176,6 +176,28 @@ describe('keyword search (q, FR-21)', () => {
     expect(await found('?q=water')).toEqual([3, 2]);
   });
 
+  it('matches several words in any order, not necessarily next to each other (SD-1)', async () => {
+    expect(await found('?q=blue%20bottle')).toEqual([2]);
+    expect(await found('?q=bottle%20blue')).toEqual([2]);
+    expect(await found('?q=%20blue%20%20%20bottle%20')).toEqual([2]);
+  });
+
+  it('lets each word match a different field of the same listing', async () => {
+    expect(await found('?q=calculator%20library')).toEqual([3]); // title + location
+    expect(await found('?q=steel%20sports')).toEqual([2]); // description + location
+  });
+
+  it('requires every word to match, so extra words narrow the results', async () => {
+    expect(await found('?q=water')).toEqual([3, 2]);
+    expect(await found('?q=water%20steel')).toEqual([2]);
+    expect(await found('?q=blue%20calculator')).toEqual([]);
+  });
+
+  it('escapes regex characters in each word', async () => {
+    expect(await found('?q=bottle%20.*')).toEqual([]);
+    expect(await found('?q=(%20bottle')).toEqual([]);
+  });
+
   it('treats an empty or whitespace-only q as no search', async () => {
     expect(await found('?q=')).toEqual([3, 2, 1]);
     expect(await found('?q=%20%20')).toEqual([3, 2, 1]);

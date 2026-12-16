@@ -10,6 +10,7 @@ This file records development activities done with **Code0** (the Code-Zero agen
 | 4 | 2026-12-15 | Phase 2 listing management review | Security / code review | 0 critical, 0 high, 1 medium (carried over), 4 low. No private-data leak or ownership bypass found. |
 | 5 | 2026-12-15 | Phase 3 search and discovery review | Code / performance review | 0 security issues, 1 medium, 3 low. Fix SD-1 before the claims phase. |
 | 6 | 2026-12-15 | Phase 4 claims and ownership verification review | Security / concurrency review | 0 critical, 0 high, 0 medium, 2 low. Race-condition probe consistent; fix CL-1 before the admin phase. |
+| 7 | 2026-12-16 | Final pre-submission review | Full review | 0 critical, 0 security vulnerabilities, 2 blockers (uncommitted work; admin Musts not built or descoped), 1 medium, 9 low. Core MVP strong. |
 
 ---
 
@@ -388,5 +389,55 @@ No source files were changed.
 ### Verdict
 
 No critical, high or medium issue was found. The transaction design holds under concurrent requests. Fix **CL-1** before the admin phase. CL-2 is UI polish.
+
+**Developer verification:** *Pending.*
+
+---
+
+## Activity 7: Final pre-submission review
+
+**Asked:** a final independent review of the whole repository before submission (architecture, auth, item CRUD, data separation, search, claims, concurrency, API/client integration, errors, UI/accessibility, configuration and docs), with findings by severity, blockers, fixes and a readiness verdict. Report only; don't invent findings or test runs.
+
+**What Code0 did:**
+- Reviewed the working tree on top of `f9ad55c`, including the **uncommitted** Phase 4 claims and Phase 5 QA work.
+- Re-checked every open finding from Activities 2–6 against the current code.
+- Compared the PRD's Must requirements with what is built.
+- No source files were changed. The results below are real output.
+
+| Command | Result |
+|---|---|
+| `npm test -w server` | 11 test files, **236 tests passed** |
+| `npm test -w client` | 5 test files, **96 tests passed** |
+| `npm run lint` / `npm run format:check` | No problems / all files formatted |
+| `npm run build` | Succeeded (JS 377.81 kB, 113.96 kB gzip) |
+| `git ls-files` for `.env` | No `.env` tracked |
+
+Not run: `npm audit`, a browser or screen-reader pass. SD-1 and CL-1 rely on the earlier probes (Activities 5 and 6); that code is unchanged.
+
+**Checked and found correct:** private fields never reach public or admin responses; ownership always comes from the session; state changes are conditional and transactional; production cookie flags and 500 masking are tested; a database outage returns 503 (AR-2 fixed); body-parser errors keep their 4xx status (IM-1 fixed); placeholder secrets are rejected (AU-1 fixed).
+
+### Findings
+
+| ID | Severity | File(s) | Problem and reproduction | Fix |
+|---|---|---|---|---|
+| FR-1 | **Blocker** | whole repo | All claims (Phase 4) and QA (Phase 5) work is uncommitted; `HEAD` is `f9ad55c`. A clone today has no claims, no claim tests and outdated docs. | Commit the work. |
+| FR-2 | **Blocker** (incomplete requirements) | `client/src/pages/AdminPage.jsx`, `docs/PRD.md`, `docs/PROGRESS.md` | Admin moderation (FR-50 to FR-57) and the activity feed (FR-41, FR-43) are not built, but the PRD still marks them **Must**. R-18 allows only FR-56/57 and FR-41 to drop. *Repro:* `npm run seed:admin -w server`, log in as admin, open `/admin` → "Moderation tools are not available yet."; any `/api/admin/...` → 404. | Build a minimal admin (list all listings, remove with reason in a transaction that cancels pending claims), **or** formally descope in PRD §10, KNOWN_LIMITATIONS and the README. |
+| SD-1 | Medium (carried) | `server/src/services/listing.service.js:99-101` | The whole query is one regex. *Repro:* a listing titled "Blue water bottle"; search `blue bottle` → 0 results. | Split into words; each must match one of the fields. Add a test. |
+| CL-1 | Low (carried) | `server/src/services/claim.service.js:80`, `server/src/server.js` | No duplicate check inside the transaction, no `Model.init()` at startup. | As in Activity 6. |
+| CL-2 | Low (carried) | `client/src/pages/EditListingPage.jsx:28` | Edit page ignores `claimCount`; save fails with 409. | As in Activity 6. |
+| SD-2 / SD-3 | Low (carried) | `server/src/models/Listing.js:40, 73` | Browse count reads full documents; My listings sorts in memory. | As in Activity 5. |
+| SD-4 | Low (carried, traced) | `client/src/lib/useDebouncedParam.js:35-51` | Clear filters during the 400 ms debounce brings the keyword back. | As in Activity 5. |
+| AR-8 / AR-10 | Low (carried) | `server/src/middleware/errorHandler.js`, `server/src/server.js` | No `headersSent` guard; shutdown doesn't wait for `server.close()`. | As in Activity 2. |
+| AU-7 | Low (carried) | `client/src/auth/AuthProvider.jsx` | A network error on the session check signs the user out. | As in Activity 3. |
+| DOC-1 | Low | `README.md` | Doesn't link `docs/CODE0_USAGE.md`; the structure lists only `seed-admin.js` (no `explain-browse.js`); no demo seed data. | Link the file and correct the structure. |
+
+**Missing tests:** multi-word search; double submit with the unique index dropped; the edit-page lock; Clear during the debounce; the three race scenarios from Activity 6; a committed browser end-to-end test (L-23). Manual screen-reader and Firefox/Safari checks are still pending in `docs/TESTING.md`.
+
+### Verdict
+
+- **Blockers:** FR-1 (commit) and FR-2 (build a minimal admin or descope it in the docs).
+- **Recommended:** SD-1, CL-1, DOC-1.
+- **Non-blocking:** CL-2, SD-2 to SD-4, AR-8, AR-10, AU-7, the missing tests.
+- **Readiness:** the core MVP (auth, listings, search, claims with atomic approval) is secure, well tested and well documented, which is strong for a practical MERN assessment. It is ready to submit once the two blockers are resolved.
 
 **Developer verification:** *Pending.*

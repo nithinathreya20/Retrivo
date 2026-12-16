@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, onSessionEnded } from '../lib/api.js';
 import { AuthContext } from './AuthContext.js';
+import ErrorState from '../components/ErrorState.jsx';
+
+/** Answers to /auth/me that really mean "no session". */
+const SIGNED_OUT_CODES = new Set(['UNAUTHORIZED', 'ACCOUNT_SUSPENDED']);
 
 /**
  * Holds who is signed in. On startup it asks the server (GET /api/auth/me);
@@ -13,15 +17,31 @@ export default function AuthProvider({ children }) {
   const [state, setState] = useState({ status: 'loading', user: null, endedBy: null });
   const [notice, setNotice] = useState(null);
 
+  // Bumped by "Try again" to run the startup check again.
+  const [attempt, setAttempt] = useState(0);
+
+  // AU-7: only an answer that means "no session" signs the user out. If the
+  // server can't be reached or fails (network error, 503, 500), the session
+  // may well be fine, so say so and offer a retry instead of going to /login.
   useEffect(() => {
     const controller = new AbortController();
     api
       .get('/auth/me', { signal: controller.signal, quiet: true })
       .then(({ user }) => setState({ status: 'authenticated', user, endedBy: null }))
       .catch((err) => {
-        if (err.name !== 'AbortError') setState({ status: 'anonymous', user: null, endedBy: null });
+        if (err.name === 'AbortError') return;
+        setState(
+          SIGNED_OUT_CODES.has(err.code)
+            ? { status: 'anonymous', user: null, endedBy: null }
+            : { status: 'unavailable', user: null, endedBy: null, error: err },
+        );
       });
     return () => controller.abort();
+  }, [attempt]);
+
+  const retryStartup = useCallback(() => {
+    setState({ status: 'loading', user: null, endedBy: null });
+    setAttempt((n) => n + 1);
   }, []);
 
   // Any API call that comes back UNAUTHORIZED or ACCOUNT_SUSPENDED ends the session (FR-65).
@@ -72,5 +92,20 @@ export default function AuthProvider({ children }) {
     () => ({ ...state, notice, login, register, logout, clearNotice }),
     [state, notice, login, register, logout, clearNotice],
   );
+  if (state.status === 'unavailable') {
+    return (
+      <main className="mx-auto mt-16 max-w-md px-4">
+        <h1 className="mb-4 text-center text-2xl font-semibold tracking-tight">Retrivo</h1>
+        <ErrorState
+          message={
+            state.error?.code === 'NETWORK_ERROR'
+              ? 'Could not reach the server. Check your connection and try again.'
+              : 'Retrivo is temporarily unavailable. Please try again in a moment.'
+          }
+          onRetry={retryStartup}
+        />
+      </main>
+    );
+  }
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

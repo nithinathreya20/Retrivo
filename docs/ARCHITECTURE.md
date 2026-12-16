@@ -55,6 +55,7 @@ Express 5 forwards rejected promises from async handlers to the error handler, s
 - Expected errors are `AppError`s with a status and a stable `code`. Malformed JSON → 400, oversized body → 413. Other client errors that Express or its body parser marks as safe to show (`err.expose` with a 4xx status, e.g. an unsupported charset → 415) keep their status. A database outage (the driver's `MongoServerSelectionError`, `MongoNetworkError`, `MongoNotConnectedError` or `MongoTopologyClosedError`) → 503 `SERVICE_UNAVAILABLE` with a fixed message, never the driver's text (which names hosts and ports), logged as one line. Anything else → 500 `INTERNAL_ERROR`, with a generic message in production (NFR-S10).
 - `GET /api/health` answers 503 `DATABASE_UNAVAILABLE` while Mongoose isn't connected, instead of a 200 that says "disconnected" (Code0 finding AR-2).
 - The client branches on `code`, not just the status (FR-65).
+- If an error happens after the response has started (`res.headersSent`), the handler passes it on to Express, which closes the connection, instead of trying to write a second response (Code0 AR-8).
 
 ### 2.4 Configuration
 
@@ -64,6 +65,8 @@ Express 5 forwards rejected promises from async handlers to the error handler, s
 
 - **MongoDB as a single-node replica set** locally. Listing and claim changes use transactions (§5.4), which MongoDB only allows on a replica set. `connectDB` runs `hello` after connecting and refuses to start against a standalone server (`assertReplicaSet`).
 - `strictQuery` is on: filter keys that aren't in the schema are dropped (NFR-S8).
+- **Startup:** connect, check for a replica set, then `ensureIndexes()` builds every model's indexes and refuses to start if one fails, so the unique indexes the claim and registration rules rely on always exist (Code0 CL-1). Only then does the server listen.
+- **Shutdown** (SIGINT/SIGTERM): stop accepting connections, wait for `server.close()` so requests in progress finish, then disconnect from MongoDB. A second signal while that runs is ignored (Code0 AR-10).
 - **User** (implemented): `name`, `email` (trimmed, lowercase, unique index), `passwordHash` (`select: false`), `role` (`USER` | `ADMIN`), `status` (`ACTIVE` | `SUSPENDED`), `suspendedReason`, timestamps.
 - **Listing**, **Claim** and **ActivityLog**: fields, visibility and indexes in [DATABASE.md](./DATABASE.md).
 
@@ -239,7 +242,7 @@ If step 2 or 3 matches nothing, the service throws 409 and MongoDB discards ever
 
 ### 6.2 Session lifecycle
 
-1. On startup `AuthProvider` calls `GET /api/auth/me`. The browser attaches the cookie automatically. Status is `loading` until it answers: 200 → `authenticated`, 401 → `anonymous`. This is how login survives a page refresh without any token in JavaScript.
+1. On startup `AuthProvider` calls `GET /api/auth/me`. The browser attaches the cookie automatically. Status is `loading` until it answers: 200 → `authenticated`; 401 or `ACCOUNT_SUSPENDED` → `anonymous`. Any other failure (network error, 503, 500) doesn't prove the session is gone, so instead of signing the user out it shows "Could not reach the server" or "temporarily unavailable" with **Try again**, which repeats the check (Code0 AU-7). This is how login survives a page refresh without any token in JavaScript.
 2. While `loading`, protected routes show a spinner instead of redirecting, so a refresh doesn't bounce a signed-in user to `/login`.
 3. Signed-out visitors to a protected page go to `/login?next=<page>`. After login or register, `PublicOnly` redirects to `next`, but only if it's a same-site path (`safeNextPath` rejects `//host`, `/\host`, absolute URLs), so the login page can't be used as an open redirect.
 4. If any API call returns `UNAUTHORIZED` or `ACCOUNT_SUSPENDED`, the session is cleared and the login page explains why. A plain 403 `FORBIDDEN` does **not** log the user out (R-8). The auth calls themselves (`/auth/me`, login, register, logout) are excluded via a `quiet` flag, because their errors are expected answers.
@@ -248,13 +251,13 @@ If step 2 or 3 matches nothing, the service throws 409 and MongoDB discards ever
 ### 6.3 Listing pages
 
 - **Browse** keeps every filter and the page number in the URL query string (FR-25), so a search can be bookmarked and Back works. The server does all filtering and paging. An invalid `page` in the URL is ignored rather than sent (`parsePage`), and a bookmarked page that is now past the end redirects to the last page. Browse and My listings both do this.
-- **Requests on Browse.** One request per URL change. Keyword and location are bound to the URL through `useDebouncedParam`: the URL (and so the request) updates 400 ms after typing stops, replacing the history entry so Back skips keystrokes; Enter applies at once. Selects and dates apply immediately. Every change except paging goes back to page 1. The input follows the URL when it changes elsewhere (Back, Clear filters).
+- **Requests on Browse.** One request per URL change. Keyword and location are bound to the URL through `useDebouncedParam`: the URL (and so the request) updates 400 ms after typing stops, replacing the history entry so Back skips keystrokes; Enter applies at once. Selects and dates apply immediately. Every change except paging goes back to page 1. The input follows the URL when it changes elsewhere (Back, Clear filters). Clear filters also empties the inputs directly, so a keyword typed less than 400 ms earlier can't be written back after the clear (Code0 SD-4); it is offered as soon as anything is typed.
 - **No lost filters.** Every filter, the debounced keyword and location, Clear filters and paging write through one `useSearchParamsUpdater`. React Router's `setSearchParams(fn)` passes `fn` the params from the last *render*, so two writes before a re-render (two quick changes, or a select change meeting the debounced keyword write) would otherwise drop the first. The updater keeps the last params written until the URL catches up (found by the browser end-to-end run, TESTING.md §4).
 - **No outdated results.** `useApiQuery` aborts the previous request when the URL changes and drops any answer that still arrives for it, so a slow old search can't replace newer results.
 - A reversed date range is caught in the page and never sent. An invalid bookmarked parameter shows the server's message for that field (e.g. "type must be LOST or FOUND").
 - **Report** (`/listings/new?type=LOST|FOUND`) shows the public fields, and for FOUND a separately styled private section with guidance on what belongs where (FR-11). Switching type remounts the form, so private details typed for FOUND never reach a LOST request.
 - **Detail** shows public fields to everyone and "Reported by a Retrivo user" (A4). Only when the server answers `viewer.isOwner: true` does the page request `/private` and the claim review panel and show the owner panel (private details, claims, Edit, Close, Mark as recovered). The server still checks ownership on every one of those calls. Edit is hidden once the listing has any claim (R-4).
-- **Edit** sends only the fields that changed (PATCH).
+- **Edit** sends only the fields that changed (PATCH). Opened directly (by URL) on a listing that already has a claim, it shows "This listing can't be edited" and why, instead of a form that would fail with 409 (Code0 CL-2).
 - Every data view has loading, empty and error (with retry) states (FR-61). A 404 from the API shows the 404 page (FR-64).
 - Report and My listings are USER-only routes; admins don't see those links (R-2).
 

@@ -85,10 +85,10 @@ Append-only record of domain events (A15, FR-40). No endpoint reads it yet (the 
 | Collection | Index | Used by |
 |---|---|---|
 | users | `{ email: 1 }` unique | Login, duplicate-registration check |
-| listings | `{ status: 1, createdAt: -1, _id: -1 }` | Browse with no type or category filter, newest or oldest first (NFR-D3) |
-| listings | `{ status: 1, type: 1, createdAt: -1, _id: -1 }` | Browse filtered by Lost/Found |
-| listings | `{ status: 1, category: 1, createdAt: -1, _id: -1 }` | Browse filtered by category (also type + category) |
-| listings | `{ createdBy: 1, createdAt: -1 }` | My listings |
+| listings | `{ status: 1, createdAt: -1, _id: -1, creatorSuspended: 1 }` | Browse with no type or category filter, newest or oldest first (NFR-D3) |
+| listings | `{ status: 1, type: 1, createdAt: -1, _id: -1, creatorSuspended: 1 }` | Browse filtered by Lost/Found |
+| listings | `{ status: 1, category: 1, createdAt: -1, _id: -1, creatorSuspended: 1 }` | Browse filtered by category (also type + category) |
+| listings | `{ createdBy: 1, createdAt: -1, _id: -1 }` | My listings, newest first, without an in-memory sort (Code0 SD-3) |
 | claims | `{ listing: 1, claimant: 1 }` **unique** | One claim per user per listing, ever (A8, NFR-D2). Its `listing` prefix also serves "every claim on this listing" for the review panel |
 | claims | `{ listing: 1, status: 1 }` | A listing's pending claims: rejected on approval, cancelled on close (NFR-D3) |
 | claims | `{ claimant: 1, createdAt: -1, _id: -1 }` | My claims, newest first, without an in-memory sort |
@@ -102,6 +102,8 @@ The claim indexes follow the same equality-then-sort rule as Browse (§2.1). The
 Every Browse query filters on one exact `status` (default `OPEN`) and sorts by `createdAt`, then `_id`. MongoDB can return a page straight from an index, without sorting in memory, only if the index has the **equality** fields first and the **sort** fields next. It then reads entries in page order and stops after one page.
 
 The Phase 2 index `{ status, type, category, createdAt }` didn't meet that rule for most queries: with no `type` filter, `category` and `createdAt` aren't in order after `status`, so MongoDB read every matching entry and sorted them in memory.
+
+**Startup waits for indexes.** `ensureIndexes()` in [server/src/db/connect.js](../server/src/db/connect.js) builds every model's indexes before the server listens, and the server refuses to start if one fails (for example a unique index over data that already has duplicates). Before this, Mongoose built them in the background and a failure was silent (Code0 CL-1).
 
 Measured with `npm run db:explain -w server` ([server/scripts/explain-browse.js](../server/scripts/explain-browse.js)): 5,000 random listings in a throwaway in-memory MongoDB, about two thirds OPEN, page size 12, the real Browse filter from `buildBrowseQuery`. Numbers are documents read to return one page; random data, so they vary a little between runs.
 
@@ -124,10 +126,19 @@ Decisions:
 - **No index on `location`, `title` or `description`.** Search is a case-insensitive, unanchored regular expression (A13), which can't use index bounds. With the `createdAt` order from the index, MongoDB still stops once it has a page of matches; the rarer the word, the more it reads (L-19).
 - **No `$text` index.** MongoDB text search matches whole words (stemmed) only, so "calc" would not find "Calculator" and partial typing wouldn't work; its relevance sort also conflicts with newest-first. A13 keeps regex.
 - **No `eventDate` index.** Tried `{ status, eventDate }`: it read fewer documents (315) for a date range but then had to sort in memory, and the date filter is a Could (FR-24). The range query uses the `createdAt` index and filters as it reads (L-40).
-- **`total`** comes from a separate count with the same filter; it has to visit every matching entry, so it costs more than the page itself. Fine at campus scale.
+- **`creatorSuspended` is the last field of each status index** (Code0 SD-2). The default Open filter also checks it (R-11). Without it in the index, the `total` count had to fetch every open listing to read that one field. In the 5,000-listing run, the count for the default Browse read **3,413 documents before and 0 after**, and page 20 read 240 documents before and 12 after: both are now answered from index keys. It sits last so it doesn't change the sort order, and non-Open queries, which don't filter on it, use the same indexes. The script's `countDocsRead` column measures the count's own pipeline.
+- **`total`** comes from a separate count with the same filter. With no keyword, location or date it is answered from the index alone; with them it still reads each matching document (3,352 for `q=bottle` in the same run). Fine at campus scale.
 - `explain-browse.js` uses its own in-memory MongoDB and never touches the `.env` database.
 
-An existing development database keeps indexes Mongoose created earlier; Mongoose adds new ones at startup but never drops old ones. To remove the Phase 2 index from a database that has it: `db.listings.dropIndex('status_1_type_1_category_1_createdAt_-1')` in `mongosh`. (The local `retrivo` database had no listings collection when this was written, so it needed nothing.)
+An existing development database keeps indexes Mongoose created earlier; Mongoose adds new ones at startup but never drops old ones. The old indexes are harmless but redundant (extra work on every write). To remove them in `mongosh`, after the server has started once with the new schema:
+
+```js
+db.listings.dropIndex('status_1_type_1_category_1_createdAt_-1')   // Phase 2, if present
+db.listings.dropIndex('status_1_createdAt_-1__id_-1')              // Phase 3 versions,
+db.listings.dropIndex('status_1_type_1_createdAt_-1__id_-1')       // replaced by the ones
+db.listings.dropIndex('status_1_category_1_createdAt_-1__id_-1')   // ending in creatorSuspended
+db.listings.dropIndex('createdBy_1_createdAt_-1')                  // replaced by ..._id_-1
+```
 
 ## 3. Public and private data
 

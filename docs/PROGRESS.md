@@ -80,9 +80,21 @@ Status as of 2026-12-15. A box is ticked only when the code exists **and** its a
 - [x] Client tests for session expiry mid-use, network failure, 503, and double submit on Report and Log in
 - [x] docs/TESTING.md
 
+## Fixes from Code0's final review (2026-12-16)
+
+- [x] SD-1: keyword search matches every word in any order, across fields ("blue bottle" finds "Blue water bottle")
+- [x] CL-1: duplicate-claim check repeated inside the transaction; startup waits for every index and refuses to run if one fails (`ensureIndexes`)
+- [x] SD-2 / SD-3: `creatorSuspended` added to the Browse indexes (default count reads 0 documents instead of 3,413 at 5,000 listings); `_id` added to the My listings index (no in-memory sort)
+- [x] CL-2: the edit page says a claimed listing is locked instead of failing on save
+- [x] SD-4: Clear filters during the search debounce no longer brings the keyword back
+- [x] AR-8: error handler passes on errors after the response has started; AR-10: shutdown waits for requests to finish and ignores a second signal
+- [x] AU-7: a network error or 503 on the startup session check offers a retry instead of signing the user out
+- [x] DOC-1: README links CODE0_USAGE.md, lists every script, and documents the new demo data script (`npm run seed:demo -w server`)
+- [x] Tests: multi-word search, double claim without the unique index, the edit-page lock, Clear during the debounce, the three races from Code0 Activity 6, startup index failure, demo seed
+
 ## Not started
 
 - [ ] Activity feed endpoints and page (FR-41, FR-43)
 - [ ] Admin: listings, removal, users and suspension (FR-50 to FR-57)
-- [ ] Demo seed data, README API summary
+- [ ] README API summary
 - [ ] Committed browser end-to-end tests (L-23)

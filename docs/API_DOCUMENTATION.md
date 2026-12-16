@@ -250,7 +250,7 @@ Browse and search. Query parameters, all optional:
 
 | Parameter | Values | Default |
 |---|---|---|
-| `q` | Keyword, ≤ 100 characters. Case-insensitive partial match on title, description and location. Special characters are matched literally | none |
+| `q` | Keywords, ≤ 100 characters. Split into words; **every** word must appear (case-insensitive, part of a word is enough) in the title, description or location, in any order. Special characters are matched literally | none |
 | `type` | `LOST`, `FOUND` | both |
 | `category` | A category | all |
 | `location` | ≤ 120 characters, partial match on location | none |
@@ -261,7 +261,7 @@ Browse and search. Query parameters, all optional:
 | `page` | Whole number from 1 to 10 000 (otherwise `400`). A page past the end returns `items: []` with the real `total` and `totalPages`. | `1` |
 | `limit` | Whole number ≥ 1; values above 50 are capped at 50 | `12` |
 
-Each parameter must appear once; a repeated key is `400`. Open listings of suspended users are left out (R-11). Every given parameter narrows the results (they are combined with AND); `q` matches if **any** of title, description or location contains it. `q` never searches private details. An empty or whitespace-only `q` or `location` is ignored.
+Each parameter must appear once; a repeated key is `400`. Open listings of suspended users are left out (R-11). Every given parameter narrows the results (they are combined with AND); Each word of `q` matches if **any** of title, description or location contains it, and all words must match: `blue bottle` finds "Blue water bottle", and different words may match different fields (`calculator library` finds a calculator found at the library). `q` never searches private details. An empty or whitespace-only `q` or `location` is ignored.
 
 `200`:
 

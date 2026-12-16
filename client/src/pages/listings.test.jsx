@@ -366,6 +366,24 @@ describe('Edit (FR-13)', () => {
     expect(await screen.findByText(/within the last 365 days/)).toBeInTheDocument();
     expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'PATCH')).toBe(false);
   });
+
+  it('says a claimed listing is locked instead of showing the form (R-4, Code0 CL-2)', async () => {
+    const claimed = { ...found, claimCount: 1 };
+    const fetchMock = mockApi({
+      'GET /api/auth/me': meAs(users.user),
+      [`GET /api/listings/${found.id}`]: detail(claimed, true),
+      [`GET /api/listings/${found.id}/private`]: () =>
+        jsonResponse(200, { data: { privateDetails: SECRET } }),
+    });
+    renderApp(`/listings/${found.id}/edit`);
+
+    expect(
+      await screen.findByRole('heading', { name: "This listing can't be edited" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/already claimed this item/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save changes' })).not.toBeInTheDocument();
+    expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'PATCH')).toBe(false);
+  });
 });
 
 describe('My listings (FR-17)', () => {
@@ -486,6 +504,35 @@ describe('Browse discovery (debounced search, dates, races)', () => {
     expect(screen.getByLabelText('Keyword')).toHaveValue('');
     expect(screen.getByLabelText('Location')).toHaveValue('');
     expect(screen.getByLabelText('Category')).toHaveValue('');
+  });
+
+  it('drops a keyword still waiting for the debounce when Clear filters is clicked (SD-4)', async () => {
+    const fetchMock = mockApi({ 'GET /api/auth/me': meAs(users.user) });
+    const { router } = renderApp('/browse?category=Keys');
+    const user = userEvent.setup();
+
+    await screen.findByText('Nothing matches.');
+    // Typed and cleared well inside the 400 ms debounce.
+    await user.type(screen.getByLabelText('Keyword'), 'bottle');
+    await user.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(router.state.location.search).toBe('');
+    expect(screen.getByLabelText('Keyword')).toHaveValue('');
+
+    // Wait past the debounce: the keyword must not come back.
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    expect(router.state.location.search).toBe('');
+    expect(browseUrls(fetchMock).some((url) => url.includes('q=bottle'))).toBe(false);
+  });
+
+  it('offers Clear filters as soon as a keyword is typed', async () => {
+    mockApi({ 'GET /api/auth/me': meAs(users.user) });
+    renderApp('/browse');
+    const user = userEvent.setup();
+
+    await screen.findByText('Nothing matches.');
+    expect(screen.queryByRole('button', { name: 'Clear filters' })).not.toBeInTheDocument();
+    await user.type(screen.getByLabelText('Keyword'), 'b');
+    expect(screen.getByRole('button', { name: 'Clear filters' })).toBeInTheDocument();
   });
 
   it('sends a date range, and catches a reversed one without a request (FR-24)', async () => {
