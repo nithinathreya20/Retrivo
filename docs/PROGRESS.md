@@ -92,9 +92,28 @@ Status as of 2026-12-15. A box is ticked only when the code exists **and** its a
 - [x] DOC-1: README links CODE0_USAGE.md, lists every script, and documents the new demo data script (`npm run seed:demo -w server`)
 - [x] Tests: multi-word search, double claim without the unique index, the edit-page lock, Clear during the debounce, the three races from Code0 Activity 6, startup index failure, demo seed
 
+## Admin listing moderation (2026-12-16)
+
+- [x] `/api/admin` router behind `requireAuth` and `requireRole(ADMIN)`: 401 signed out, 403 for USERs on every route (FR-53)
+- [x] All listings in every status, including CLOSED and REMOVED, with Browse's search, filters and paging; suspended creators included (FR-50)
+- [x] Admin listing detail: public fields, status, creator name and email, each claim's status, times and claimant (FR-55)
+- [x] Remove with a required reason in one transaction: listing REMOVED, pending claims CANCELLED (cause LISTING_REMOVED), activity entry for the creator; 409 if already removed (FR-51, US-15)
+- [x] Platform activity feed, newest first, paginated, with the actor's name and role (FR-52, US-16)
+- [x] ActivityLog: LISTING_REMOVED, USER_SUSPENDED, USER_REINSTATED, cause LISTING_REMOVED, optional `targetUser`, `{ createdAt: -1 }` index; still append-only
+- [x] Admin serializer is an allowlist; a recursive test checks no admin response contains any of the five private field names, as a key or as text (A9)
+- [x] `server/tests/admin.test.js` (17): access, every status, privacy, removal effects, APPROVED kept, 409, rollback, removal racing approval (5 rounds)
+- [x] Client: Admin area with Listings and Activity tabs, `/admin/listings/:id` with a confirmed removal and required reason; `client/src/pages/admin.test.jsx` (11)
+
+## Activity feeds (2026-12-16)
+
+- [x] `GET /api/activity/mine`: entries the user performed or took part in, newest first, paginated (FR-41); indexes on `{ actor, createdAt }` and `{ listing, createdAt }`
+- [x] `GET /api/listings/:id/activity`: the creator's timeline; 404 for everyone else (FR-43)
+- [x] One serializer for both: action, time, listing, cause, changed fields as words, `isMine`; no other person's id, name or email (A4); no private text (FR-42)
+- [x] `server/tests/activity.test.js` (7): involvement only, no claimant identity, no private names or text, paging and order, creator-only timeline
+- [x] Client: My activity page (`/me/activity`, USER nav link), Timeline on the owner panel, labels from the viewer's side; `client/src/pages/activity.test.jsx` (8)
+
 ## Not started
 
-- [ ] Activity feed endpoints and page (FR-41, FR-43)
-- [ ] Admin: listings, removal, users and suspension (FR-50 to FR-57)
+- [ ] Admin: user list, suspension and reinstatement (FR-56, FR-57, US-17)
 - [ ] README API summary
 - [ ] Committed browser end-to-end tests (L-23)

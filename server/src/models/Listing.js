@@ -51,6 +51,7 @@ const listingSchema = new mongoose.Schema(
     closedAt: { type: Date },
     recoveredAt: { type: Date },
     removedReason: { type: String, trim: true, maxlength: 500 },
+    removedAt: { type: Date },
   },
   { timestamps: true },
 );

@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { listingController as controller } from '../controllers/listing.controller.js';
 import { claimController } from '../controllers/claim.controller.js';
+import { activityController } from '../controllers/activity.controller.js';
 import { requireRole } from '../middleware/auth.js';
 import {
   CLAIM_CREATE_RATE_LIMIT,
@@ -56,6 +57,8 @@ export function createListingRouter({ requireAuth, claimRateLimit = CLAIM_CREATE
   router.patch('/:id', validateBody(updateListingSchema), controller.update);
   router.post('/:id/close', validateBody(closeListingSchema), controller.close);
   router.post('/:id/recover', controller.recover);
+  // The creator's timeline (FR-43); anyone else gets 404.
+  router.get('/:id/activity', validateQuery(mineQuerySchema), activityController.forListing);
 
   // Claims on a listing. Only the creator sees them (with the private details,
   // FR-34); only USERs submit them (admins: 403, R-2).

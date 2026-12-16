@@ -9,6 +9,8 @@ import referenceRoutes from './routes/reference.routes.js';
 import { createAuthRouter } from './routes/auth.routes.js';
 import { createListingRouter } from './routes/listing.routes.js';
 import { createClaimRouter } from './routes/claim.routes.js';
+import { createAdminRouter } from './routes/admin.routes.js';
+import { createActivityRouter } from './routes/activity.routes.js';
 import { createRequireAuth } from './middleware/auth.js';
 import { createOriginCheck } from './middleware/originCheck.js';
 import { AUTH_RATE_LIMIT, CLAIM_CREATE_RATE_LIMIT } from './middleware/rateLimit.js';
@@ -54,6 +56,8 @@ export function createApp(
   app.use('/api/auth', createAuthRouter(config, { requireAuth, authRateLimit }));
   app.use('/api/listings', createListingRouter({ requireAuth, claimRateLimit }));
   app.use('/api/claims', createClaimRouter({ requireAuth }));
+  app.use('/api/admin', createAdminRouter({ requireAuth }));
+  app.use('/api/activity', createActivityRouter({ requireAuth }));
 
   app.use('/api', notFoundHandler);
   app.use(createErrorHandler(config));

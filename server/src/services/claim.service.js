@@ -334,10 +334,18 @@ async function decrementPending(listingId, session) {
 }
 
 /**
- * FR-14: cancels every PENDING claim on a listing that is being closed. Call
- * inside the close transaction, after the listing's own conditional update.
+ * Cancels every PENDING claim on a listing that is being closed by its creator
+ * (FR-14) or removed by an admin (FR-51; pass cause LISTING_REMOVED). Call
+ * inside that transaction, after the listing's own conditional update, which
+ * also resets pendingClaimCount. Each entry is visible to the listing's
+ * creator and that claimant.
  */
-export async function cancelPendingClaims(listing, actorId, session) {
+export async function cancelPendingClaims(
+  listing,
+  actorId,
+  session,
+  { cause = ACTIVITY_CAUSES.LISTING_CLOSED } = {},
+) {
   const pending = await Claim.find({ listing: listing._id, status: CLAIM_STATUS.PENDING })
     .select('claimant')
     .session(session)
@@ -355,8 +363,8 @@ export async function cancelPendingClaims(listing, actorId, session) {
       actor: actorId,
       listing,
       claim,
-      participants: [actorId, claim.claimant],
-      cause: ACTIVITY_CAUSES.LISTING_CLOSED,
+      participants: [listing.createdBy, claim.claimant],
+      cause,
     })),
     session,
   );

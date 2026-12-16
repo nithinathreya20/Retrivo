@@ -82,12 +82,18 @@ export async function createListing(user, input) {
  * The Browse filter and sort (FR-20 to FR-24). Every condition is ANDed: a
  * keyword, filters and a date range narrow the results together. User text is
  * regex-escaped (A13); values were validated by browseQuerySchema, so none can
- * be a MongoDB operator. Exported for tests and scripts/explain-browse.js.
+ * be a MongoDB operator. Exported for tests, scripts/explain-browse.js and the
+ * admin list (FR-50), which passes `forAdmin`: any status or none (every
+ * status), and suspended users' open listings included.
  */
-export function buildBrowseQuery({ q, type, category, location, status, from, to, sort }) {
-  const filter = { status };
-  // R-11: open listings from suspended creators are hidden.
-  if (status === LISTING_STATUS.OPEN) filter.creatorSuspended = false;
+export function buildBrowseQuery(
+  { q, type, category, location, status, from, to, sort },
+  { forAdmin = false } = {},
+) {
+  const filter = {};
+  if (status) filter.status = status;
+  // R-11: open listings from suspended creators are hidden, except from admins.
+  if (status === LISTING_STATUS.OPEN && !forAdmin) filter.creatorSuspended = false;
   if (type) filter.type = type;
   if (category) filter.category = category;
   if (location) filter.location = new RegExp(escapeRegex(location), 'i');
@@ -121,7 +127,7 @@ export function listMyListings(user, { page, limit }) {
   return paginate({ createdBy: user._id }, { createdAt: -1, _id: -1 }, page, limit);
 }
 
-async function paginate(filter, sort, page, limit) {
+export async function paginate(filter, sort, page, limit) {
   const [items, total] = await Promise.all([
     Listing.find(filter)
       .sort(sort)

@@ -11,6 +11,7 @@ import Alert from '../components/Alert.jsx';
 import TextField from '../components/TextField.jsx';
 import ClaimForm from '../components/ClaimForm.jsx';
 import ClaimReview from '../components/ClaimReview.jsx';
+import ActivityList from '../components/ActivityList.jsx';
 import MyClaimPanel from '../components/MyClaimPanel.jsx';
 import NotFoundPage from './NotFoundPage.jsx';
 import { useFocusOnMount } from '../lib/useFocusOnMount.js';
@@ -241,6 +242,14 @@ function OwnerPanel({ listing, onChanged }) {
       {action === 'recover' && (
         <RecoverConfirm listing={listing} onDone={onChanged} onCancel={() => setAction(null)} />
       )}
+
+      {/* FR-43: only the creator gets this panel; the server also answers 404 to anyone else. */}
+      <h3 className="pt-2 font-semibold">Timeline</h3>
+      <ActivityList
+        path={`/listings/${listing.id}/activity`}
+        emptyText="No activity yet."
+        linkListings={false}
+      />
     </section>
   );
 }

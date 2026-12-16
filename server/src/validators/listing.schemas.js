@@ -141,6 +141,30 @@ const filterDate = (label) =>
       .optional(),
   );
 
+/** The search, filter, sort and paging fields Browse and the admin list share. */
+const searchFields = {
+  q: optionalText(100, 'Search'),
+  type: z.preprocess(
+    emptyToUndefined,
+    z.enum(Object.values(LISTING_TYPES), { error: 'type must be LOST or FOUND' }).optional(),
+  ),
+  category: z.preprocess(emptyToUndefined, categorySchema.optional()),
+  location: optionalText(120, 'Location'),
+  from: filterDate('from'),
+  to: filterDate('to'),
+  sort: z.preprocess(
+    emptyToUndefined,
+    z.enum(['newest', 'oldest'], { error: 'sort must be newest or oldest' }).default('newest'),
+  ),
+  page: pageSchema,
+  limit: limitSchema,
+};
+
+const dateRangeInOrder = [
+  (query) => !query.from || !query.to || query.from <= query.to,
+  { path: ['to'], error: 'to must be on or after from' },
+];
+
 /**
  * Browse query. Every value must be a single string: `?type[$ne]=x` or a
  * repeated key arrives as an object or array and fails here (NFR-S8).
@@ -148,31 +172,41 @@ const filterDate = (label) =>
  */
 export const browseQuerySchema = z
   .object({
-    q: optionalText(100, 'Search'),
-    type: z.preprocess(
-      emptyToUndefined,
-      z.enum(Object.values(LISTING_TYPES), { error: 'type must be LOST or FOUND' }).optional(),
-    ),
-    category: z.preprocess(emptyToUndefined, categorySchema.optional()),
-    location: optionalText(120, 'Location'),
+    ...searchFields,
     status: z.preprocess(
       emptyToUndefined,
       z
         .enum(BROWSE_STATUSES, { error: `status must be one of ${BROWSE_STATUSES.join(', ')}` })
         .default(LISTING_STATUS.OPEN),
     ),
-    from: filterDate('from'),
-    to: filterDate('to'),
-    sort: z.preprocess(
-      emptyToUndefined,
-      z.enum(['newest', 'oldest'], { error: 'sort must be newest or oldest' }).default('newest'),
-    ),
-    page: pageSchema,
-    limit: limitSchema,
   })
-  .refine((query) => !query.from || !query.to || query.from <= query.to, {
-    path: ['to'],
-    error: 'to must be on or after from',
-  });
+  .refine(...dateRangeInOrder);
+
+const ALL_STATUSES = Object.values(LISTING_STATUS);
+
+/**
+ * The admin list (FR-50): the same search and filters as Browse, and any status
+ * including CLOSED and REMOVED. No status means every status.
+ */
+export const adminListingsQuerySchema = z
+  .object({
+    ...searchFields,
+    status: z.preprocess(
+      emptyToUndefined,
+      z
+        .enum(ALL_STATUSES, { error: `status must be one of ${ALL_STATUSES.join(', ')}` })
+        .optional(),
+    ),
+  })
+  .refine(...dateRangeInOrder);
+
+/** Admin removal (FR-51): the reason is required. */
+export const removeListingSchema = z.object({
+  reason: z
+    .string({ error: 'Reason is required' })
+    .trim()
+    .min(3, 'Reason must be at least 3 characters')
+    .max(500, 'Reason must be at most 500 characters'),
+});
 
 export const mineQuerySchema = z.object({ page: pageSchema, limit: limitSchema });

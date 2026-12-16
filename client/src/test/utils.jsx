@@ -30,6 +30,8 @@ const DEFAULT_HANDLERS = {
   'GET /api/reference': () =>
     jsonResponse(200, { data: { categories: CATEGORIES, locationSuggestions: [] } }),
   'GET /api/listings': () => jsonResponse(200, listingPage()),
+  'GET /api/admin/listings': () => jsonResponse(200, listingPage()),
+  'GET /api/admin/activity': () => jsonResponse(200, listingPage()),
 };
 
 /**
@@ -41,7 +43,13 @@ export function mockApi(handlers) {
   const all = { ...DEFAULT_HANDLERS, ...handlers };
   const fetchMock = vi.fn(async (url, init = {}) => {
     const key = `${init.method ?? 'GET'} ${url}`;
-    const handler = all[key] ?? all[key.split('?')[0]];
+    // Activity lists (My activity, listing timelines) default to empty.
+    const handler =
+      all[key] ??
+      all[key.split('?')[0]] ??
+      (/^GET \/api\/(activity\/mine|listings\/[^/]+\/activity)$/.test(key.split('?')[0])
+        ? () => jsonResponse(200, listingPage())
+        : undefined);
     if (!handler) throw new Error(`Unexpected request: ${key}`);
     return handler(init.body ? JSON.parse(init.body) : undefined, url);
   });

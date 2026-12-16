@@ -1,6 +1,6 @@
 # Retrivo: API Documentation
 
-Status: documents the endpoints **implemented so far**: health, reference data, authentication, listings (with search and discovery) and claims. Activity-feed and admin endpoints are planned (PRD §7) and will be added here as they're built. Design background is in [ARCHITECTURE.md](./ARCHITECTURE.md).
+Status: documents the endpoints **implemented so far**: health, reference data, authentication, listings (with search and discovery), claims, activity feeds and admin listing moderation. Admin user suspension is planned (PRD §7) and will be added here as they're built. Design background is in [ARCHITECTURE.md](./ARCHITECTURE.md).
 
 Base path: `/api`. Locally the browser uses `http://localhost:5173/api` (Vite proxy); the API itself listens on `http://localhost:5000/api`.
 
@@ -455,6 +455,113 @@ Reject a claim (FR-35). Listing creator only. Body: `{ "note": "…" }`, optiona
 Withdraw your own claim (FR-33, US-12). Claimant only; anyone else gets `404`. No body. `200` → `{ "data": { "claim": <claimant view> } }`. `409` if it isn't `PENDING`. A withdrawn claim can't be resubmitted (A8).
 
 ---
+
+## Activity
+
+A user's view of the activity log (FR-41 to FR-43, US-14). Each entry is:
+
+```json
+{
+  "id": "…", "action": "CLAIM_APPROVED", "createdAt": "…",
+  "listing": { "id": "…", "title": "Black backpack", "type": "FOUND" },
+  "cause": null, "changedFields": null, "isMine": false
+}
+```
+
+- `isMine`: whether the viewer performed the action. There is **no other person** in an entry: no actor, claimant or participant id, name or email, so a finder can't learn who claimed before approving (A4).
+- `cause` and `changedFields` are as in the admin feed: changed fields are words (`private details`, never the field name), and no entry holds private details or claim text (FR-42).
+- `listing` is `null` for account entries (suspend, reinstate).
+- Both endpoints take `page` and `limit` (as for My listings) and return the usual page shape, newest first.
+
+### `GET /api/activity/mine`
+
+Entries the session user performed or took part in (FR-41). Never another user's listings or claims they weren't part of (US-14 AC2). `401` without a session.
+
+### `GET /api/listings/:id/activity`
+
+The listing's timeline (FR-43). **Creator only**: anyone else, admins included, and unknown or malformed ids get `404`.
+
+## Admin moderation
+
+Every route under `/api/admin` needs a session (`401 UNAUTHORIZED` without one) and the `ADMIN` role (`403 FORBIDDEN` for a USER, FR-53). Admins see statuses and the people involved, never verification data (A9): **no admin response contains `privateDetails`, `identifyingDetails`, `additionalInfo`, `handoverInstructions` or `rejectionNote`**, as a field or as text. The admin serializers are explicit allowlists, and a test walks every admin response to check it.
+
+### `GET /api/admin/listings`
+
+Every listing in every status, including `CLOSED` and `REMOVED` (FR-50). The same query parameters and rules as `GET /api/listings` (`q`, `type`, `category`, `location`, `from`, `to`, `sort`, `page`, `limit`), except `status`:
+
+| Parameter | Values | Default |
+|---|---|---|
+| `status` | `OPEN`, `CLAIMED`, `RECOVERED`, `CLOSED`, `REMOVED` | none: every status |
+
+Open listings of suspended creators are included (Browse hides them, R-11). Invalid parameters → `400 VALIDATION_ERROR` as for Browse. `200` → a page (same paging fields as Browse) of:
+
+```json
+{
+  "id": "…", "type": "FOUND", "title": "Black phone", "category": "Electronics",
+  "location": "Cafeteria", "eventDate": "2026-12-10", "status": "OPEN",
+  "pendingClaimCount": 2, "createdAt": "…"
+}
+```
+
+### `GET /api/admin/listings/:id`
+
+The admin detail (FR-55). Any status. `404` for an unknown or malformed id. `200`:
+
+```json
+{
+  "data": {
+    "listing": {
+      "id": "…", "type": "FOUND", "title": "…", "description": "…", "category": "…",
+      "location": "…", "eventDate": "2026-12-10", "status": "OPEN",
+      "createdAt": "…", "updatedAt": "…", "claimCount": 3, "pendingClaimCount": 2,
+      "closedReason": null, "closedAt": null, "removedReason": null, "removedAt": null,
+      "creator": { "id": "…", "name": "Finn Finder", "email": "finn@example.edu" }
+    },
+    "claims": [
+      {
+        "id": "…", "status": "PENDING", "createdAt": "…", "updatedAt": "…", "decidedAt": null,
+        "claimant": { "id": "…", "name": "Cara Claimant", "email": "cara@example.edu" }
+      }
+    ]
+  }
+}
+```
+
+Claims are oldest first. Each claim has exactly these fields: status and times, and who made it, never what they wrote.
+
+### `POST /api/admin/listings/:id/remove`
+
+Removes a listing (FR-51, US-15). Body: `{ "reason": string }`, required, 3–500 characters after trimming. In **one transaction**:
+
+1. The listing goes from any status except `REMOVED` to `REMOVED`, with `removedReason` and `removedAt`. `pendingClaimCount` is reset to 0. This is a conditional update, so a removal and a simultaneous creator action or approval can't both apply.
+2. Every `PENDING` claim becomes `CANCELLED`, with a `CLAIM_CANCELLED` entry (cause `LISTING_REMOVED`) for the creator and that claimant. Decided claims keep their status: an `APPROVED` claim stays `APPROVED`, but contact details and handover instructions stop showing because the listing is no longer `CLAIMED` or `RECOVERED` (R-10).
+3. A `LISTING_REMOVED` entry, with the admin as actor and the creator as participant.
+
+If any step fails, nothing changes. Afterwards the listing is gone from Browse and from other users (`404`); its creator still sees it in My listings with status `REMOVED` and the reason.
+
+- `200` → the admin detail, as from `GET /api/admin/listings/:id`.
+- `400 VALIDATION_ERROR`: missing, too short or too long `reason` (`details.fields.reason`).
+- `404 NOT_FOUND`: unknown or malformed id.
+- `409 CONFLICT`: the listing is already `REMOVED`.
+
+### `GET /api/admin/activity`
+
+Every activity entry on the platform, newest first (FR-52, US-16). Query: `page`, `limit` (as for My listings). `200` → a page of:
+
+```json
+{
+  "id": "…", "action": "LISTING_REMOVED", "createdAt": "…",
+  "actor": { "id": "…", "name": "Ada Admin", "role": "ADMIN" },
+  "listingId": "…", "claimId": null, "targetUser": null,
+  "listingTitle": "Black phone", "listingType": "FOUND",
+  "changedFields": null, "cause": null
+}
+```
+
+- `action`: `LISTING_CREATED`, `LISTING_UPDATED`, `LISTING_CLOSED`, `LISTING_RECOVERED`, `LISTING_REMOVED`, `CLAIM_SUBMITTED`, `CLAIM_APPROVED`, `CLAIM_REJECTED`, `CLAIM_WITHDRAWN`, `CLAIM_CANCELLED`, `USER_SUSPENDED`, `USER_REINSTATED`.
+- `cause` (automatic claim changes): `ANOTHER_CLAIM_APPROVED`, `LISTING_CLOSED`, `LISTING_REMOVED`.
+- `changedFields` (edits): field names as words (`title`, `description`, `category`, `location`, `date`, `private details`). It says *that* the private details were edited, never what they say.
+- `targetUser` (`{ id, name }`) is set on suspend and reinstate entries, which have no listing. Those actions exist in the model; the endpoints that create them are not built yet.
 
 ## Try it with curl
 

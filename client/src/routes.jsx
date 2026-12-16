@@ -5,12 +5,16 @@ import LoginPage from './pages/LoginPage.jsx';
 import RegisterPage from './pages/RegisterPage.jsx';
 import BrowsePage from './pages/BrowsePage.jsx';
 import AdminPage from './pages/AdminPage.jsx';
+import AdminListingsTab from './pages/AdminListingsTab.jsx';
+import AdminActivityTab from './pages/AdminActivityTab.jsx';
+import AdminListingPage from './pages/AdminListingPage.jsx';
 import ListingDetailPage from './pages/ListingDetailPage.jsx';
 import ReportListingPage from './pages/ReportListingPage.jsx';
 import EditListingPage from './pages/EditListingPage.jsx';
 import MyListingsPage from './pages/MyListingsPage.jsx';
 import MyClaimsPage from './pages/MyClaimsPage.jsx';
 import ClaimsToReviewPage from './pages/ClaimsToReviewPage.jsx';
+import MyActivityPage from './pages/MyActivityPage.jsx';
 import NotFoundPage from './pages/NotFoundPage.jsx';
 
 // Routes from docs/USER_FLOWS.md §1, added phase by phase. Exported separately
@@ -44,11 +48,22 @@ export const routes = [
           { path: '/me/listings', element: <MyListingsPage /> },
           { path: '/me/claims', element: <MyClaimsPage /> },
           { path: '/me/reviews', element: <ClaimsToReviewPage /> },
+          { path: '/me/activity', element: <MyActivityPage /> },
         ],
       },
       {
         element: <RequireAuth roles={['ADMIN']} />,
-        children: [{ path: '/admin', element: <AdminPage /> }],
+        children: [
+          {
+            path: '/admin',
+            element: <AdminPage />,
+            children: [
+              { index: true, element: <AdminListingsTab /> },
+              { path: 'activity', element: <AdminActivityTab /> },
+            ],
+          },
+          { path: '/admin/listings/:id', element: <AdminListingPage /> },
+        ],
       },
       { path: '*', element: <NotFoundPage /> },
     ],

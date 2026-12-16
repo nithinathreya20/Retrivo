@@ -65,6 +65,9 @@ function NavLinks() {
           <NavLink to="/me/claims" className={linkClass}>
             My claims
           </NavLink>
+          <NavLink to="/me/activity" className={linkClass}>
+            My activity
+          </NavLink>
         </>
       )}
       {user.role === 'ADMIN' && (
