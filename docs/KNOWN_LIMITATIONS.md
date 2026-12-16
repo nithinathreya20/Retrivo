@@ -36,7 +36,7 @@ Requirement IDs refer to [PRD.md](./PRD.md).
 | ID | Limitation | Impact | Possible future work |
 |---|---|---|---|
 | L-14 | No image uploads (A12). | Listings can be harder to recognise. | Optional photos that are blurred or cropped by default, shown only to the creator. |
-| L-15 | No notifications. Users must open the app to see new claims or decisions. "Claims to review" and the pending counts on My listings (R-6) help, but only when the user visits. | Responses are slower. | Email or in-app notifications. |
+| L-15 | No email or push notifications. In-app header badges count new claims, decisions and activity, but only while the app is open, and they refresh by polling every 10 s while the tab is visible (plus on navigation, tab show and window focus), not in real time. "Seen" is per account, not per item: opening a page clears its whole count. | Users away from the app don't hear about new claims; a visible tab can lag by up to 10 s. | Email notifications; push via WebSocket/SSE. |
 | L-16 | No in-app messaging. After approval, the two parties coordinate by email (A5). | Coordination happens outside the app, and email addresses are exchanged. | Masked relay messaging. |
 | L-17 | Location is free text with no campus map. An optional list of location *suggestions* can be configured in `server/src/config/referenceData.js` (A19), but it ships empty and is not enforced. | The same place may be spelled in different ways, which weakens search, until someone fills in real campus places. | Fill in the suggestion list for a real campus; optionally make it a required choice. |
 | L-18 | No automatic expiry of old listings. | Stale Open listings build up. | Auto-close after N days with a reminder. |

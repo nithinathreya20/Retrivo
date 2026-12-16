@@ -19,6 +19,9 @@ const userSchema = new mongoose.Schema(
       required: true,
     },
     suspendedReason: { type: String, trim: true, maxlength: 500 },
+    // When the user last opened each page that shows a header badge. Anything
+    // newer counts as unseen. Missing means "never": the account's createdAt.
+    seenAt: { reviews: Date, claims: Date, activity: Date, admin: Date },
   },
   { timestamps: true },
 );

@@ -481,6 +481,27 @@ Entries the session user performed or took part in (FR-41). Never another user's
 
 The listing's timeline (FR-43). **Creator only**: anyone else, admins included, and unknown or malformed ids get `404`.
 
+## Notifications (header badges)
+
+Counts of things **other people** did since the user last opened the matching page. The user's own actions never count. Both routes need a session (`401` without one). The client polls every 10 s while the tab is visible (hidden tabs pause), on every navigation and as soon as the tab is shown again or regains focus, and shows a red badge only when a count is above 0.
+
+### `GET /api/notifications`
+
+`200 { data: counts }`. The keys depend on the role:
+
+| Role | Key | Counts | Cleared by opening |
+| --- | --- | --- | --- |
+| USER | `reviews` | New `PENDING` claims on my listings | `/me/reviews` |
+| USER | `claims` | My claims decided by someone else (approved, rejected, cancelled) | `/me/claims` |
+| USER | `activity` | New "My activity" entries by someone else, except claim submissions and decisions (already counted above) | `/me/activity` |
+| ADMIN | `admin` | New platform activity entries by anyone else | `/admin/activity` |
+
+Each event raises one badge only. A section the user has never checked starts at their first `GET`, so items from before that never count. Counts only: no ids, names or claim text.
+
+### `POST /api/notifications/:section/seen`
+
+Marks `section` as seen now: `204`. A section not in the caller's role list above (or any other name) is `404`.
+
 ## Admin moderation
 
 Every route under `/api/admin` needs a session (`401 UNAUTHORIZED` without one) and the `ADMIN` role (`403 FORBIDDEN` for a USER, FR-53). Admins see statuses and the people involved, never verification data (A9): **no admin response contains `privateDetails`, `identifyingDetails`, `additionalInfo`, `handoverInstructions` or `rejectionNote`**, as a field or as text. The admin serializers are explicit allowlists, and a test walks every admin response to check it.

@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router';
 import { useAuth } from '../auth/AuthContext.js';
+import { NotificationsContext, useNotifications, withNewCount } from '../lib/useNotifications.js';
+import NewBadge from './NewBadge.jsx';
 
 const linkClass = ({ isActive }) =>
-  `rounded-md px-3 py-2 text-sm font-medium ${
+  `inline-flex items-center rounded-md px-3 py-2 text-sm font-medium ${
     isActive ? 'bg-indigo-50 text-indigo-700' : 'text-slate-600 hover:text-slate-900'
   }`;
 
@@ -11,7 +13,7 @@ const linkClass = ({ isActive }) =>
  * Role-aware navigation (docs/USER_FLOWS.md §1). Links are added as their pages
  * are built. Hiding a link is only convenience: the server enforces access.
  */
-function NavLinks() {
+function NavLinks({ counts }) {
   const { status, user, logout } = useAuth();
   const navigate = useNavigate();
   const [loggingOut, setLoggingOut] = useState(false);
@@ -59,20 +61,36 @@ function NavLinks() {
           <NavLink to="/me/listings" className={linkClass}>
             My listings
           </NavLink>
-          <NavLink to="/me/reviews" className={linkClass}>
+          <NavLink
+            to="/me/reviews"
+            className={linkClass}
+            aria-label={withNewCount('Claims to review', counts.reviews)}
+          >
             Claims to review
+            <NewBadge count={counts.reviews} />
           </NavLink>
-          <NavLink to="/me/claims" className={linkClass}>
+          <NavLink
+            to="/me/claims"
+            className={linkClass}
+            aria-label={withNewCount('My claims', counts.claims)}
+          >
             My claims
+            <NewBadge count={counts.claims} />
           </NavLink>
-          <NavLink to="/me/activity" className={linkClass}>
+          <NavLink
+            to="/me/activity"
+            className={linkClass}
+            aria-label={withNewCount('My activity', counts.activity)}
+          >
             My activity
+            <NewBadge count={counts.activity} />
           </NavLink>
         </>
       )}
       {user.role === 'ADMIN' && (
-        <NavLink to="/admin" className={linkClass}>
+        <NavLink to="/admin" className={linkClass} aria-label={withNewCount('Admin', counts.admin)}>
           Admin
+          <NewBadge count={counts.admin} />
         </NavLink>
       )}
       <span className="ml-2 hidden text-sm text-slate-500 sm:inline" data-testid="nav-user">
@@ -97,6 +115,8 @@ function NavLinks() {
 }
 
 export default function Layout() {
+  const { status, user } = useAuth();
+  const counts = useNotifications(status === 'authenticated' ? user.id : null);
   return (
     <div className="flex min-h-screen flex-col">
       <header className="border-b border-slate-200 bg-white">
@@ -114,7 +134,7 @@ export default function Layout() {
           <Link to="/" className="text-xl font-bold tracking-tight text-indigo-600">
             Retrivo
           </Link>
-          <NavLinks />
+          <NavLinks counts={counts} />
         </nav>
       </header>
       <main
@@ -122,7 +142,9 @@ export default function Layout() {
         tabIndex={-1}
         className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 focus:outline-none"
       >
-        <Outlet />
+        <NotificationsContext.Provider value={counts}>
+          <Outlet />
+        </NotificationsContext.Provider>
       </main>
       <footer className="border-t border-slate-200 py-4 text-center text-sm text-slate-500">
         Retrivo: privacy-first campus lost and found

@@ -54,7 +54,19 @@ export function mockApi(handlers) {
     if (!handler) throw new Error(`Unexpected request: ${key}`);
     return handler(init.body ? JSON.parse(init.body) : undefined, url);
   });
-  vi.stubGlobal('fetch', fetchMock);
+  // Header badge calls happen on every page. Unless a test handles them
+  // itself, answer "nothing new" here so they don't show up in fetchMock.calls.
+  const handlesNotifications = Object.keys(handlers).some((key) =>
+    key.includes('/api/notifications'),
+  );
+  vi.stubGlobal('fetch', (url, init = {}) => {
+    if (!handlesNotifications && url.startsWith('/api/notifications')) {
+      return Promise.resolve(
+        init.method === 'POST' ? jsonResponse(204) : jsonResponse(200, { data: {} }),
+      );
+    }
+    return fetchMock(url, init);
+  });
   return fetchMock;
 }
 

@@ -1,5 +1,7 @@
 import { NavLink, Outlet } from 'react-router';
 import { useApiQuery } from '../lib/useApiQuery.js';
+import { useNotificationCounts, withNewCount } from '../lib/useNotifications.js';
+import NewBadge from '../components/NewBadge.jsx';
 import { STATUS_LABEL } from '../lib/listings.js';
 import { CLAIM_STATUS_LABEL } from '../lib/claims.js';
 
@@ -21,7 +23,7 @@ function StatRow({ label, counts, labels }) {
 }
 
 const tabClass = ({ isActive }) =>
-  `-mb-px border-b-2 px-4 py-2 text-sm font-medium ${
+  `-mb-px inline-flex items-center border-b-2 px-4 py-2 text-sm font-medium ${
     isActive
       ? 'border-indigo-600 text-indigo-700'
       : 'border-transparent text-slate-600 hover:text-slate-900'
@@ -36,6 +38,7 @@ const tabClass = ({ isActive }) =>
  */
 export default function AdminPage() {
   const overview = useApiQuery('/admin/overview');
+  const counts = useNotificationCounts();
   return (
     <section>
       <h1 className="text-2xl font-semibold tracking-tight">Admin</h1>
@@ -53,8 +56,13 @@ export default function AdminPage() {
         <NavLink to="/admin" end className={tabClass}>
           Listings
         </NavLink>
-        <NavLink to="/admin/activity" className={tabClass}>
+        <NavLink
+          to="/admin/activity"
+          className={tabClass}
+          aria-label={withNewCount('Activity', counts.admin)}
+        >
           Activity
+          <NewBadge count={counts.admin} />
         </NavLink>
         <NavLink to="/admin/users" className={tabClass}>
           Users

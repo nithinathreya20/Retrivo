@@ -18,6 +18,7 @@ MongoDB, accessed through Mongoose 9. Locally it runs as a **single-node replica
 | `role` | `USER` \| `ADMIN` | Always `USER` from registration; `ADMIN` only via the seed script |
 | `status` | `ACTIVE` \| `SUSPENDED` | Checked on every authenticated request |
 | `suspendedReason` | String, ≤ 500 | Set by the admin phase |
+| `seenAt.reviews`, `.claims`, `.activity`, `.admin` | Date | When the user last opened that page; newer items count toward the header badges. Missing = never checked: set to the time of the first check, so older items never count. Only moved forward (`$max`) |
 | `createdAt`, `updatedAt` | Date | Mongoose timestamps |
 
 ### `listings` (`server/src/models/Listing.js`)

@@ -173,3 +173,28 @@ All endpoints are under `/api` and return `{ data }` or `{ error: { code, messag
 | `npm run lint`                        | ESLint across client and server                                  |
 | `npm run format` / `format:check`     | Prettier                                                         |
 | `npm run build`                       | Production build of the client                                   |
+
+## Limitations
+
+The main trade-offs made to ship a secure MVP in 48 hours. The full list, with impact for each, is in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md).
+
+- **Local only.** No deployment has been configured or tested (L-11).
+- **Manual ownership checks.** The finder compares a claim with their private details by hand; nothing is matched or scored automatically (L-01). Approvals can't be undone (L-04), and admins can't see private details, so ownership disputes are settled outside the app (L-05).
+- **Basic accounts.** No email verification, password reset or token revocation; a JWT stays valid for its full day (L-07, L-08, L-09).
+- **Private data is plaintext at rest.** It is protected by API field allowlists, not encryption (L-28).
+- **In-memory rate limits.** They reset on restart and aren't shared between instances (L-10).
+- **Simple search.** Every word must appear as a substring; there is no relevance ranking or typo tolerance, and pagination is offset-based (L-19, L-20).
+- **No images, notifications, messaging or real-time updates** (L-14, L-15, L-16, L-21).
+- **No committed browser tests.** Server and client tests are automated; browser checks were run by hand (L-23).
+
+## Future work
+
+- Deploy from a single origin, with `TRUST_PROXY` set and a shared rate-limit store such as Redis.
+- Email verification or campus SSO, password reset, and refresh-token rotation or a `tokenVersion` for revocation.
+- Field-level AES-256-GCM encryption for private details (NFR-P6).
+- Structured verification questions, a "revoke approval" action, and claimant confirmation of handover.
+- Email or in-app notifications, and masked messaging between finder and owner.
+- Optional photos, blurred by default and shown only to the creator.
+- A MongoDB text or Atlas Search index, and cursor-based pagination.
+- Auto-expiry of stale listings, and linking a LOST listing to the FOUND listing that resolves it.
+- Playwright tests for the main flows, run in CI.
