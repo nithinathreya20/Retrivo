@@ -9,6 +9,10 @@ import { toListingPage } from '../serializers/listing.serializer.js';
 
 /** HTTP only. The router has already checked that the user is an ADMIN. */
 export const adminController = {
+  async overview(req, res) {
+    res.json({ data: await admin.getOverview() });
+  },
+
   async listings(req, res) {
     const page = await admin.listAllListings(req.validatedQuery);
     res.json({ data: toListingPage(page, toAdminListingSummary) });

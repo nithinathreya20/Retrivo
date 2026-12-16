@@ -1,4 +1,24 @@
 import { NavLink, Outlet } from 'react-router';
+import { useApiQuery } from '../lib/useApiQuery.js';
+import { STATUS_LABEL } from '../lib/listings.js';
+import { CLAIM_STATUS_LABEL } from '../lib/claims.js';
+
+/** One labelled group of counts (FR-54). Hidden while loading or on error: it's a summary only. */
+function StatRow({ label, counts, labels }) {
+  return (
+    <div>
+      <h2 className="text-sm font-medium text-slate-500">{label}</h2>
+      <dl className="mt-1 flex flex-wrap gap-2">
+        {Object.entries(counts).map(([status, count]) => (
+          <div key={status} className="rounded-md border border-slate-200 bg-white px-3 py-2">
+            <dt className="text-xs text-slate-500">{labels[status] ?? status}</dt>
+            <dd className="text-lg font-semibold">{count}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+}
 
 const tabClass = ({ isActive }) =>
   `-mb-px border-b-2 px-4 py-2 text-sm font-medium ${
@@ -15,6 +35,7 @@ const tabClass = ({ isActive }) =>
  * details or verification text (A9): the server doesn't send them.
  */
 export default function AdminPage() {
+  const overview = useApiQuery('/admin/overview');
   return (
     <section>
       <h1 className="text-2xl font-semibold tracking-tight">Admin</h1>
@@ -22,6 +43,12 @@ export default function AdminPage() {
         Statuses and the people involved only. Private details, claim text and handover instructions
         are never shown to moderators.
       </p>
+      {overview.status === 'ready' && (
+        <div className="mt-4 flex flex-wrap gap-6" aria-label="Overview">
+          <StatRow label="Listings" counts={overview.data.listings} labels={STATUS_LABEL} />
+          <StatRow label="Claims" counts={overview.data.claims} labels={CLAIM_STATUS_LABEL} />
+        </div>
+      )}
       <nav aria-label="Admin sections" className="mt-4 flex gap-2 border-b border-slate-200">
         <NavLink to="/admin" end className={tabClass}>
           Listings

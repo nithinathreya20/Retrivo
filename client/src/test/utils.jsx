@@ -32,6 +32,7 @@ const DEFAULT_HANDLERS = {
   'GET /api/listings': () => jsonResponse(200, listingPage()),
   'GET /api/admin/listings': () => jsonResponse(200, listingPage()),
   'GET /api/admin/activity': () => jsonResponse(200, listingPage()),
+  'GET /api/admin/overview': () => jsonResponse(200, { data: { listings: {}, claims: {} } }),
 };
 
 /**

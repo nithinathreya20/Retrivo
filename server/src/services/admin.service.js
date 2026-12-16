@@ -1,5 +1,5 @@
 import { Listing, LISTING_STATUS } from '../models/Listing.js';
-import { Claim } from '../models/Claim.js';
+import { Claim, CLAIM_STATUS } from '../models/Claim.js';
 import { User, ROLES, USER_STATUS } from '../models/User.js';
 import { ActivityLog, ACTIVITY_ACTIONS, ACTIVITY_CAUSES } from '../models/ActivityLog.js';
 import { recordActivity } from './activity.service.js';
@@ -194,4 +194,21 @@ export function reinstateUser(id, admin) {
     action: ACTIVITY_ACTIONS.USER_REINSTATED,
     conflict: 'This account is not suspended',
   });
+}
+
+/** Counts documents per status with $group, then fills in 0 for statuses with none. */
+async function countByStatus(Model, statuses) {
+  const groups = await Model.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]);
+  const counts = Object.fromEntries(statuses.map((status) => [status, 0]));
+  for (const { _id, count } of groups) if (_id in counts) counts[_id] = count;
+  return counts;
+}
+
+/** FR-54: listing and claim counts by status. Numbers only, nothing about any person. */
+export async function getOverview() {
+  const [listings, claims] = await Promise.all([
+    countByStatus(Listing, Object.values(LISTING_STATUS)),
+    countByStatus(Claim, Object.values(CLAIM_STATUS)),
+  ]);
+  return { listings, claims };
 }

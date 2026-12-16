@@ -120,6 +120,11 @@ Status as of 2026-12-15. A box is ticked only when the code exists **and** its a
 - [x] Client: Users tab with search, status badges, suspend with a reason and reinstate, both confirmed; `client/src/pages/admin.test.jsx` (+4)
 - [x] Demo seed: a moderator account, a suspended user and a removed listing
 
+## Admin overview (2026-12-16)
+
+- [x] `GET /api/admin/overview`: listing and claim counts by status via `$group`, zeros filled in (FR-54, a Could)
+- [x] Stat row at the top of the admin area; tests in `admin.test.js` (+1 counts, +1 access row) and `admin.test.jsx` (+1)
+
 ## Not started
 
 - [ ] README API summary

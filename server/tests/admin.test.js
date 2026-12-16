@@ -136,6 +136,7 @@ const ROUTES = [
   ['post', '/api/admin/listings/65a000000000000000000001/remove'],
   ['get', '/api/admin/activity'],
   ['get', '/api/admin/users'],
+  ['get', '/api/admin/overview'],
   ['post', '/api/admin/users/65a000000000000000000001/suspend'],
   ['post', '/api/admin/users/65a000000000000000000001/reinstate'],
 ];
@@ -625,5 +626,22 @@ describe('admin user management (FR-56, FR-57, US-17)', () => {
     expect((await suspend(admin.cookie, creator.user._id)).status).toBe(500);
     expect((await User.findById(creator.user._id)).status).toBe('ACTIVE');
     expect((await Listing.findById(listing.id)).creatorSuspended).toBe(false);
+  });
+});
+
+describe('GET /api/admin/overview (FR-54)', () => {
+  it('counts listings and claims by status, with zeros for empty statuses', async () => {
+    const admin = await makeUser({ role: 'ADMIN' });
+    const { listing } = await busyListing(); // one rejected and two pending claims
+    const finder = await makeUser();
+    await createListing(finder.cookie);
+    expect((await remove(admin.cookie, listing.id)).status).toBe(200);
+
+    const res = await as(admin.cookie).get('/api/admin/overview');
+    expect(res.status).toBe(200);
+    expect(res.body.data).toEqual({
+      listings: { OPEN: 1, CLAIMED: 0, RECOVERED: 0, CLOSED: 0, REMOVED: 1 },
+      claims: { PENDING: 0, APPROVED: 0, REJECTED: 1, WITHDRAWN: 0, CANCELLED: 2 },
+    });
   });
 });

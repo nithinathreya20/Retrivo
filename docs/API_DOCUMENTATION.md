@@ -485,6 +485,19 @@ The listing's timeline (FR-43). **Creator only**: anyone else, admins included, 
 
 Every route under `/api/admin` needs a session (`401 UNAUTHORIZED` without one) and the `ADMIN` role (`403 FORBIDDEN` for a USER, FR-53). Admins see statuses and the people involved, never verification data (A9): **no admin response contains `privateDetails`, `identifyingDetails`, `additionalInfo`, `handoverInstructions` or `rejectionNote`**, as a field or as text. The admin serializers are explicit allowlists, and a test walks every admin response to check it.
 
+### `GET /api/admin/overview`
+
+Listing and claim counts by status (FR-54), from one `$group` aggregation per collection. Every status is present; a status with no documents is `0`. Numbers only, nothing about any person. `200` →
+
+```json
+{
+  "data": {
+    "listings": { "OPEN": 4, "CLAIMED": 1, "RECOVERED": 0, "CLOSED": 0, "REMOVED": 2 },
+    "claims": { "PENDING": 3, "APPROVED": 1, "REJECTED": 0, "WITHDRAWN": 0, "CANCELLED": 5 }
+  }
+}
+```
+
 ### `GET /api/admin/listings`
 
 Every listing in every status, including `CLOSED` and `REMOVED` (FR-50). The same query parameters and rules as `GET /api/listings` (`q`, `type`, `category`, `location`, `from`, `to`, `sort`, `page`, `limit`), except `status`:

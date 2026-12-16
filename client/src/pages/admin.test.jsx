@@ -92,7 +92,9 @@ describe('admin listings tab (FR-50)', () => {
     const user = userEvent.setup();
 
     await screen.findByText('No listings match.');
-    expect(adminUrls(fetchMock)).toEqual(['/api/admin/listings']);
+    expect(adminUrls(fetchMock).filter((url) => url.includes('/listings'))).toEqual([
+      '/api/admin/listings',
+    ]);
     const status = screen.getByLabelText('Status');
     expect(
       within(status)
@@ -411,5 +413,28 @@ describe('admin users tab (FR-56, FR-57)', () => {
     expect(adminUrls(fetchMock).filter((url) => url.includes('q='))).toEqual([
       '/api/admin/users?q=sam',
     ]);
+  });
+});
+
+describe('admin overview (FR-54)', () => {
+  it('shows listing and claim counts by status above the tabs', async () => {
+    mockApi({
+      'GET /api/auth/me': meAs(users.admin),
+      'GET /api/admin/overview': () =>
+        jsonResponse(200, {
+          data: {
+            listings: { OPEN: 4, CLAIMED: 1, RECOVERED: 0, CLOSED: 0, REMOVED: 2 },
+            claims: { PENDING: 3, APPROVED: 1, REJECTED: 0, WITHDRAWN: 0, CANCELLED: 5 },
+          },
+        }),
+    });
+    renderApp('/admin');
+
+    const listings = (await screen.findByRole('heading', { name: 'Listings' })).parentElement;
+    expect(within(listings).getByText('Open').nextSibling).toHaveTextContent('4');
+    expect(within(listings).getByText('Removed by moderator').nextSibling).toHaveTextContent('2');
+    const claims = screen.getByRole('heading', { name: 'Claims' }).parentElement;
+    expect(within(claims).getByText('Pending').nextSibling).toHaveTextContent('3');
+    expect(within(claims).getByText('Cancelled').nextSibling).toHaveTextContent('5');
   });
 });

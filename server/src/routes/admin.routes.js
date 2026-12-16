@@ -18,6 +18,7 @@ export function createAdminRouter({ requireAuth }) {
   const router = Router();
   router.use(requireAuth, requireRole(ROLES.ADMIN));
 
+  router.get('/overview', controller.overview); // FR-54
   router.get('/listings', validateQuery(adminListingsQuerySchema), controller.listings);
   router.get('/listings/:id', controller.listing);
   router.post('/listings/:id/remove', validateBody(removeListingSchema), controller.remove);
