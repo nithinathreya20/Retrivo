@@ -1,9 +1,10 @@
 import { Listing, LISTING_STATUS } from '../models/Listing.js';
 import { Claim } from '../models/Claim.js';
+import { User, ROLES, USER_STATUS } from '../models/User.js';
 import { ActivityLog, ACTIVITY_ACTIONS, ACTIVITY_CAUSES } from '../models/ActivityLog.js';
 import { recordActivity } from './activity.service.js';
 import { cancelPendingClaims } from './claim.service.js';
-import { buildBrowseQuery, paginate } from './listing.service.js';
+import { buildBrowseQuery, escapeRegex, paginate } from './listing.service.js';
 import { withTransaction } from '../db/transaction.js';
 import { AppError } from '../utils/AppError.js';
 import { assertObjectId } from '../utils/objectId.js';
@@ -111,4 +112,86 @@ export async function listActivity({ page, limit }) {
     ActivityLog.countDocuments(),
   ]);
   return { items, page, limit, total };
+}
+
+const USER_NOT_FOUND = 'User not found';
+const USER_FIELDS = 'name email role status createdAt';
+
+/** FR-56: users, newest first, searchable by name or email. passwordHash is select: false. */
+export async function listUsers({ q, page, limit }) {
+  const pattern = q && new RegExp(escapeRegex(q), 'i');
+  const filter = pattern ? { $or: [{ name: pattern }, { email: pattern }] } : {};
+  const [items, total] = await Promise.all([
+    User.find(filter)
+      .select(USER_FIELDS)
+      .sort({ createdAt: -1, _id: -1 })
+      .skip((page - 1) * limit)
+      .limit(limit)
+      .lean(),
+    User.countDocuments(filter),
+  ]);
+  return { items, page, limit, total };
+}
+
+/**
+ * R-9 order: yourself → 400, then an admin target → 403. A missing user is 404.
+ * Checked before the transaction so the answer doesn't depend on the current status.
+ */
+async function assertCanModerate(id, admin) {
+  assertObjectId(id, USER_NOT_FOUND);
+  if (String(id) === String(admin._id)) {
+    throw AppError.badRequest('You cannot suspend or reinstate your own account');
+  }
+  const target = await User.findById(id).select('role').lean();
+  if (!target) throw AppError.notFound(USER_NOT_FOUND);
+  if (target.role === ROLES.ADMIN) throw AppError.forbidden('Admin accounts cannot be suspended');
+}
+
+/**
+ * FR-57: one transaction that changes the user's status (a conditional update,
+ * so a double request gets 409), copies it onto their listings so Browse hides
+ * or shows their Open ones (R-11), and logs it with the user as a participant
+ * (R-13). Listing and claim statuses are not touched.
+ */
+async function setUserStatus(id, admin, { from, to, reason, action, conflict }) {
+  await assertCanModerate(id, admin);
+  return withTransaction(async (session) => {
+    const user = await User.findOneAndUpdate(
+      { _id: id, role: ROLES.USER, status: from },
+      to === USER_STATUS.SUSPENDED
+        ? { $set: { status: to, suspendedReason: reason } }
+        : { $set: { status: to }, $unset: { suspendedReason: 1 } },
+      { returnDocument: 'after', runValidators: true, session },
+    );
+    if (!user) throw AppError.conflict(conflict);
+    await Listing.updateMany(
+      { createdBy: user._id },
+      { $set: { creatorSuspended: to === USER_STATUS.SUSPENDED } },
+      { session },
+    );
+    await recordActivity(
+      { action, actor: admin._id, targetUser: user._id, participants: [user._id] },
+      session,
+    );
+    return user;
+  });
+}
+
+export function suspendUser(id, admin, { reason }) {
+  return setUserStatus(id, admin, {
+    from: USER_STATUS.ACTIVE,
+    to: USER_STATUS.SUSPENDED,
+    reason,
+    action: ACTIVITY_ACTIONS.USER_SUSPENDED,
+    conflict: 'This account is already suspended',
+  });
+}
+
+export function reinstateUser(id, admin) {
+  return setUserStatus(id, admin, {
+    from: USER_STATUS.SUSPENDED,
+    to: USER_STATUS.ACTIVE,
+    action: ACTIVITY_ACTIONS.USER_REINSTATED,
+    conflict: 'This account is not suspended',
+  });
 }

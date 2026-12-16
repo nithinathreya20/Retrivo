@@ -45,3 +45,14 @@ export function ClaimStatusBadge({ status }) {
     </span>
   );
 }
+
+/** Account status for the admin user list (FR-56), in words. */
+export function UserStatusBadge({ status }) {
+  const tone =
+    status === 'SUSPENDED'
+      ? 'bg-red-50 text-red-800 ring-red-200'
+      : 'bg-emerald-50 text-emerald-800 ring-emerald-200';
+  return (
+    <span className={`${base} ${tone}`}>{status === 'SUSPENDED' ? 'Suspended' : 'Active'}</span>
+  );
+}

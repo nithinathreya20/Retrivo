@@ -304,3 +304,112 @@ describe('admin listing detail and removal (FR-51, FR-55)', () => {
     expect(adminUrls(fetchMock)).toEqual([]);
   });
 });
+
+describe('admin users tab (FR-56, FR-57)', () => {
+  const person = (overrides = {}) => ({
+    id: 'u2',
+    name: 'Sam Student',
+    email: 'sam@example.edu',
+    role: 'USER',
+    status: 'ACTIVE',
+    createdAt: '2026-12-01T10:00:00.000Z',
+    ...overrides,
+  });
+  const posts = (fetchMock) => fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST');
+
+  it('is reached from the tab, shows status badges, and offers no action on admins', async () => {
+    mockApi({
+      'GET /api/auth/me': meAs(users.admin),
+      'GET /api/admin/users': () =>
+        jsonResponse(
+          200,
+          listingPage([
+            person(),
+            person({ id: 'u3', name: 'Sue Spammer', status: 'SUSPENDED' }),
+            person({ id: 'a1', name: 'Ada Admin', role: 'ADMIN' }),
+          ]),
+        ),
+    });
+    renderApp('/admin');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('link', { name: 'Users' }));
+
+    const rows = await screen.findAllByRole('listitem');
+    expect(within(rows[0]).getByText('Active')).toBeInTheDocument();
+    expect(within(rows[0]).getByRole('button', { name: 'Suspend' })).toBeInTheDocument();
+    expect(within(rows[1]).getByText('Suspended')).toBeInTheDocument();
+    expect(within(rows[1]).getByRole('button', { name: 'Reinstate' })).toBeInTheDocument();
+    expect(within(rows[2]).queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  it('requires a reason, suspends in one request, and reloads the list', async () => {
+    let suspended = false;
+    const fetchMock = mockApi({
+      'GET /api/auth/me': meAs(users.admin),
+      'GET /api/admin/users': () =>
+        jsonResponse(200, listingPage([person(suspended ? { status: 'SUSPENDED' } : {})])),
+      'POST /api/admin/users/u2/suspend': () => {
+        suspended = true;
+        return jsonResponse(200, { data: { user: person({ status: 'SUSPENDED' }) } });
+      },
+    });
+    renderApp('/admin/users');
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'Suspend' }));
+    expect(screen.getByRole('heading', { name: 'Suspend Sam Student?' })).toHaveFocus();
+    await user.click(screen.getByRole('button', { name: 'Suspend account' }));
+    expect(
+      await screen.findByText('Give a reason for suspending this account'),
+    ).toBeInTheDocument();
+    expect(posts(fetchMock)).toHaveLength(0);
+
+    await user.type(screen.getByLabelText(/Reason/), ' Posting adverts ');
+    await user.dblClick(screen.getByRole('button', { name: 'Suspend account' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('Sam Student is suspended');
+    expect(posts(fetchMock)).toHaveLength(1);
+    expect(JSON.parse(posts(fetchMock)[0][1].body)).toEqual({ reason: 'Posting adverts' });
+    expect(await screen.findByRole('button', { name: 'Reinstate' })).toBeInTheDocument();
+  });
+
+  it('reinstates after confirming, and shows a server error in place', async () => {
+    let calls = 0;
+    mockApi({
+      'GET /api/auth/me': meAs(users.admin),
+      'GET /api/admin/users': () =>
+        jsonResponse(200, listingPage([person({ status: 'SUSPENDED' })])),
+      'POST /api/admin/users/u2/reinstate': () => {
+        calls += 1;
+        return calls === 1
+          ? jsonResponse(409, {
+              error: { code: 'CONFLICT', message: 'This account is not suspended' },
+            })
+          : jsonResponse(200, { data: { user: person() } });
+      },
+    });
+    renderApp('/admin/users');
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'Reinstate' }));
+    await user.click(screen.getByRole('button', { name: 'Reinstate' }));
+    expect(await screen.findByText('This account is not suspended')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Reinstate' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('Sam Student is reinstated');
+  });
+
+  it('debounces the search and shows an empty state', async () => {
+    const fetchMock = mockApi({
+      'GET /api/auth/me': meAs(users.admin),
+      'GET /api/admin/users': () => jsonResponse(200, listingPage()),
+    });
+    renderApp('/admin/users');
+    const user = userEvent.setup();
+    await screen.findByText('No users match.');
+
+    await user.type(screen.getByLabelText('Name or email'), 'sam');
+    await waitFor(() => expect(adminUrls(fetchMock)).toContain('/api/admin/users?q=sam'));
+    expect(adminUrls(fetchMock).filter((url) => url.includes('q='))).toEqual([
+      '/api/admin/users?q=sam',
+    ]);
+  });
+});

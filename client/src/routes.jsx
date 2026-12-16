@@ -7,6 +7,7 @@ import BrowsePage from './pages/BrowsePage.jsx';
 import AdminPage from './pages/AdminPage.jsx';
 import AdminListingsTab from './pages/AdminListingsTab.jsx';
 import AdminActivityTab from './pages/AdminActivityTab.jsx';
+import AdminUsersTab from './pages/AdminUsersTab.jsx';
 import AdminListingPage from './pages/AdminListingPage.jsx';
 import ListingDetailPage from './pages/ListingDetailPage.jsx';
 import ReportListingPage from './pages/ReportListingPage.jsx';
@@ -60,6 +61,7 @@ export const routes = [
             children: [
               { index: true, element: <AdminListingsTab /> },
               { path: 'activity', element: <AdminActivityTab /> },
+              { path: 'users', element: <AdminUsersTab /> },
             ],
           },
           { path: '/admin/listings/:id', element: <AdminListingPage /> },

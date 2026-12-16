@@ -8,9 +8,9 @@ const tabClass = ({ isActive }) =>
   }`;
 
 /**
- * The admin area (FR-50 to FR-55). Two tabs, each its own URL so they can be
- * bookmarked and work with Back: Listings (/admin) and Activity
- * (/admin/activity). The tabs are ordinary links, so Tab and Enter work as
+ * The admin area (FR-50 to FR-57). Three tabs, each its own URL so they can be
+ * bookmarked and work with Back: Listings (/admin), Activity
+ * (/admin/activity) and Users (/admin/users). The tabs are ordinary links, so Tab and Enter work as
  * everywhere else. Admins see statuses and who is involved, never private
  * details or verification text (A9): the server doesn't send them.
  */
@@ -28,6 +28,9 @@ export default function AdminPage() {
         </NavLink>
         <NavLink to="/admin/activity" className={tabClass}>
           Activity
+        </NavLink>
+        <NavLink to="/admin/users" className={tabClass}>
+          Users
         </NavLink>
       </nav>
       <div className="mt-6">

@@ -1,6 +1,6 @@
 # Retrivo: API Documentation
 
-Status: documents the endpoints **implemented so far**: health, reference data, authentication, listings (with search and discovery), claims, activity feeds and admin listing moderation. Admin user suspension is planned (PRD §7) and will be added here as they're built. Design background is in [ARCHITECTURE.md](./ARCHITECTURE.md).
+Status: documents the endpoints **implemented so far**: health, reference data, authentication, listings (with search and discovery), claims, activity feeds, admin listing moderation and admin user management. Every MVP endpoint in the PRD is built. Design background is in [ARCHITECTURE.md](./ARCHITECTURE.md).
 
 Base path: `/api`. Locally the browser uses `http://localhost:5173/api` (Vite proxy); the API itself listens on `http://localhost:5000/api`.
 
@@ -561,7 +561,40 @@ Every activity entry on the platform, newest first (FR-52, US-16). Query: `page`
 - `action`: `LISTING_CREATED`, `LISTING_UPDATED`, `LISTING_CLOSED`, `LISTING_RECOVERED`, `LISTING_REMOVED`, `CLAIM_SUBMITTED`, `CLAIM_APPROVED`, `CLAIM_REJECTED`, `CLAIM_WITHDRAWN`, `CLAIM_CANCELLED`, `USER_SUSPENDED`, `USER_REINSTATED`.
 - `cause` (automatic claim changes): `ANOTHER_CLAIM_APPROVED`, `LISTING_CLOSED`, `LISTING_REMOVED`.
 - `changedFields` (edits): field names as words (`title`, `description`, `category`, `location`, `date`, `private details`). It says *that* the private details were edited, never what they say.
-- `targetUser` (`{ id, name }`) is set on suspend and reinstate entries, which have no listing. Those actions exist in the model; the endpoints that create them are not built yet.
+- `targetUser` (`{ id, name }`) is set on suspend and reinstate entries, which have no listing.
+
+### `GET /api/admin/users`
+
+Users, newest first (FR-56). Query: `q` (matches name or email, case-insensitive, plain text, at most 100 characters), `page`, `limit`. `200` → a page of:
+
+```json
+{ "id": "…", "name": "Sam Student", "email": "sam@example.edu", "role": "USER", "status": "ACTIVE", "createdAt": "…" }
+```
+
+Nothing else: never the password hash or the suspension reason.
+
+### `POST /api/admin/users/:id/suspend`
+
+Body `{ "reason": "Posting adverts" }` (required, 3–500 characters, trimmed). Checks run in this order (R-9):
+
+| Case | Response |
+|---|---|
+| `:id` is the admin making the request | `400 BAD_REQUEST` |
+| The target is an admin | `403 FORBIDDEN` |
+| No such user, or a malformed id | `404 NOT_FOUND` |
+| Missing or invalid reason | `400 VALIDATION_ERROR` (checked before the above) |
+| The user isn't `ACTIVE` | `409 CONFLICT` |
+
+On success, one transaction (FR-57):
+- the user becomes `SUSPENDED`, with the reason stored;
+- every listing they created gets `creatorSuspended: true`, so their Open listings leave Browse (R-11);
+- a `USER_SUSPENDED` activity entry is written, with the admin as actor and the user as `targetUser` and participant (R-13).
+
+No listing or claim status changes. The user's existing session gets `403 ACCOUNT_SUSPENDED` on its next request, their login gets the same, and their pending claims can't be approved (`409`, FR-36). `200` → `{ "data": { "user": { …as in the list… } } }`.
+
+### `POST /api/admin/users/:id/reinstate`
+
+No body. The same 400/403/404 checks; `409` if the user isn't `SUSPENDED`. The reverse in one transaction: `ACTIVE`, reason cleared, `creatorSuspended: false` on their listings, a `USER_REINSTATED` entry. `200` → `{ "data": { "user": … } }`.
 
 ## Try it with curl
 

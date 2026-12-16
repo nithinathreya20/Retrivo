@@ -12,27 +12,37 @@ useTestDatabase();
 const PASSWORD = 'Demo-pass-2026';
 
 describe('seedDemo (DOC-1)', () => {
-  it('creates three USER accounts, six listings, a pending and an approved claim', async () => {
+  it('creates five accounts, seven listings, two claims, a removal and a suspension', async () => {
     const result = await seedDemo({ password: PASSWORD });
     expect(result.emails).toEqual([
       'demo.finder@example.edu',
       'demo.owner@example.edu',
       'demo.student@example.edu',
+      'demo.spammer@example.edu',
+      'demo.moderator@example.edu',
     ]);
 
     const users = await User.find().select('+passwordHash').lean();
-    expect(users).toHaveLength(3);
-    expect(users.every((u) => u.role === 'USER')).toBe(true);
+    expect(users).toHaveLength(5);
+    expect(users.filter((u) => u.role === 'ADMIN').map((u) => u.email)).toEqual([
+      'demo.moderator@example.edu',
+    ]);
+    expect(users.filter((u) => u.status === 'SUSPENDED').map((u) => u.email)).toEqual([
+      'demo.spammer@example.edu',
+    ]);
     expect(users.every((u) => u.passwordHash.startsWith('$2'))).toBe(true);
     expect(JSON.stringify(users)).not.toContain(PASSWORD);
 
-    expect(await Listing.countDocuments()).toBe(6);
+    expect(await Listing.countDocuments()).toBe(7);
     expect(await Listing.countDocuments({ status: 'CLAIMED' })).toBe(1);
+    expect(await Listing.countDocuments({ status: 'REMOVED', creatorSuspended: true })).toBe(1);
     expect((await Claim.find().lean()).map((c) => c.status).sort()).toEqual([
       'APPROVED',
       'PENDING',
     ]);
     expect(await ActivityLog.countDocuments({ action: 'CLAIM_APPROVED' })).toBe(1);
+    expect(await ActivityLog.countDocuments({ action: 'LISTING_REMOVED' })).toBe(1);
+    expect(await ActivityLog.countDocuments({ action: 'USER_SUSPENDED' })).toBe(1);
   });
 
   it('uses the campus domain when one is configured', async () => {
@@ -43,8 +53,8 @@ describe('seedDemo (DOC-1)', () => {
   it('refuses to run twice, and changes nothing the second time', async () => {
     await seedDemo({ password: PASSWORD });
     await expect(seedDemo({ password: PASSWORD })).rejects.toThrow(/already exist/);
-    expect(await User.countDocuments()).toBe(3);
-    expect(await Listing.countDocuments()).toBe(6);
+    expect(await User.countDocuments()).toBe(5);
+    expect(await Listing.countDocuments()).toBe(7);
   });
 
   it('rejects a weak or missing password without creating anything', async () => {

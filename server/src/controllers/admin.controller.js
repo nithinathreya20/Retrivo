@@ -3,6 +3,7 @@ import {
   toAdminActivity,
   toAdminListingDetail,
   toAdminListingSummary,
+  toAdminUser,
 } from '../serializers/admin.serializer.js';
 import { toListingPage } from '../serializers/listing.serializer.js';
 
@@ -25,5 +26,20 @@ export const adminController = {
   async activity(req, res) {
     const page = await admin.listActivity(req.validatedQuery);
     res.json({ data: toListingPage(page, toAdminActivity) });
+  },
+
+  async users(req, res) {
+    const page = await admin.listUsers(req.validatedQuery);
+    res.json({ data: toListingPage(page, toAdminUser) });
+  },
+
+  async suspend(req, res) {
+    res.json({
+      data: { user: toAdminUser(await admin.suspendUser(req.params.id, req.user, req.body)) },
+    });
+  },
+
+  async reinstate(req, res) {
+    res.json({ data: { user: toAdminUser(await admin.reinstateUser(req.params.id, req.user)) } });
   },
 };

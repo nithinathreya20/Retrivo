@@ -10,6 +10,7 @@ import { CLAIM_CREATE_RATE_LIMIT } from '../src/middleware/rateLimit.js';
 import { AUTH_COOKIE_NAME, signAuthToken } from '../src/utils/authCookie.js';
 import { useTestDatabase } from './support/db.js';
 import { testConfig } from './helpers.js';
+import { hashPassword } from '../src/services/auth.service.js';
 
 useTestDatabase();
 
@@ -134,6 +135,9 @@ const ROUTES = [
   ['get', '/api/admin/listings/65a000000000000000000001'],
   ['post', '/api/admin/listings/65a000000000000000000001/remove'],
   ['get', '/api/admin/activity'],
+  ['get', '/api/admin/users'],
+  ['post', '/api/admin/users/65a000000000000000000001/suspend'],
+  ['post', '/api/admin/users/65a000000000000000000001/reinstate'],
 ];
 
 describe('admin access (FR-53)', () => {
@@ -465,5 +469,161 @@ describe('GET /api/admin/activity (FR-52, US-16)', () => {
       listingId: null,
       targetUser: { id: target.user.id, name: target.user.name },
     });
+  });
+});
+
+describe('admin user management (FR-56, FR-57, US-17)', () => {
+  const suspend = (cookie, id, reason = 'Posting spam listings') =>
+    as(cookie).post(`/api/admin/users/${id}/suspend`, { reason });
+  const reinstate = (cookie, id) => as(cookie).post(`/api/admin/users/${id}/reinstate`, {});
+
+  it('lists and searches users with only name, email, role, status and createdAt', async () => {
+    const admin = await makeUser({ role: 'ADMIN' });
+    const target = await makeUser();
+    await makeUser();
+
+    const all = await as(admin.cookie).get('/api/admin/users?limit=2');
+    expect(all.status).toBe(200);
+    expect(all.body.data).toMatchObject({ total: 3, totalPages: 2, page: 1 });
+    expect(all.body.data.items).toHaveLength(2);
+    expect(Object.keys(all.body.data.items[0]).sort()).toEqual(
+      ['createdAt', 'email', 'id', 'name', 'role', 'status'].sort(),
+    );
+
+    const byEmail = await as(admin.cookie).get(
+      `/api/admin/users?q=${encodeURIComponent(target.user.email.toUpperCase())}`,
+    );
+    expect(byEmail.body.data.items.map((u) => u.id)).toEqual([String(target.user._id)]);
+    const byName = await as(admin.cookie).get(`/api/admin/users?q=${target.user.name}`);
+    expect(byName.body.data.items.map((u) => u.id)).toEqual([String(target.user._id)]);
+    // Regex characters are literal text, not a pattern that matches everyone.
+    expect((await as(admin.cookie).get('/api/admin/users?q=.*')).body.data.total).toBe(0);
+    expect((await as(admin.cookie).get(`/api/admin/users?q=${'a'.repeat(101)}`)).status).toBe(400);
+  });
+
+  it('checks yourself (400), then an admin target (403), then a missing user (404)', async () => {
+    const admin = await makeUser({ role: 'ADMIN' });
+    const otherAdmin = await makeUser({ role: 'ADMIN' });
+
+    const self = await suspend(admin.cookie, admin.user._id);
+    expect(self.status).toBe(400);
+    expect((await reinstate(admin.cookie, admin.user._id)).status).toBe(400);
+    const adminTarget = await suspend(admin.cookie, otherAdmin.user._id);
+    expect(adminTarget.status).toBe(403);
+    expect((await suspend(admin.cookie, '65a000000000000000000001')).status).toBe(404);
+    expect((await suspend(admin.cookie, 'not-an-id')).status).toBe(404);
+    expect((await User.findById(otherAdmin.user._id)).status).toBe('ACTIVE');
+  });
+
+  it('requires a reason, and answers 409 to a double suspend or reinstate', async () => {
+    const admin = await makeUser({ role: 'ADMIN' });
+    const { user } = await makeUser();
+
+    expect((await suspend(admin.cookie, user._id, '')).status).toBe(400);
+    expect((await suspend(admin.cookie, user._id, 'x'.repeat(501))).status).toBe(400);
+    expect((await reinstate(admin.cookie, user._id)).status).toBe(409);
+
+    const first = await suspend(admin.cookie, user._id);
+    expect(first.status).toBe(200);
+    expect(first.body.data.user).toMatchObject({ id: String(user._id), status: 'SUSPENDED' });
+    expect((await suspend(admin.cookie, user._id)).status).toBe(409);
+    expect((await User.findById(user._id).lean()).suspendedReason).toBe('Posting spam listings');
+
+    expect((await reinstate(admin.cookie, user._id)).status).toBe(200);
+    expect((await reinstate(admin.cookie, user._id)).status).toBe(409);
+    expect(await User.findById(user._id).lean()).toMatchObject({ status: 'ACTIVE' });
+    expect((await User.findById(user._id).lean()).suspendedReason).toBeUndefined();
+  });
+
+  it('ends the existing session and blocks login, until reinstated', async () => {
+    const admin = await makeUser({ role: 'ADMIN' });
+    const password = 'correct horse battery';
+    const user = await User.create({
+      name: 'Login User',
+      email: 'login-user@example.edu',
+      passwordHash: await hashPassword(password),
+    });
+    const login = () => request(app).post('/api/auth/login').send({ email: user.email, password });
+    const session = (await login()).headers['set-cookie'];
+
+    await suspend(admin.cookie, user._id);
+    const me = await request(app).get('/api/auth/me').set('Cookie', session);
+    expect(me.status).toBe(403);
+    expect(me.body.error.code).toBe('ACCOUNT_SUSPENDED');
+    const blocked = await login();
+    expect(blocked.status).toBe(403);
+    expect(blocked.body.error.code).toBe('ACCOUNT_SUSPENDED');
+
+    await reinstate(admin.cookie, user._id);
+    expect((await login()).status).toBe(200);
+  });
+
+  it('hides their OPEN listings from Browse until reinstated, without changing statuses', async () => {
+    const admin = await makeUser({ role: 'ADMIN' });
+    const creator = await makeUser();
+    const viewer = await makeUser();
+    const listing = await createListing(creator.cookie);
+    const browseIds = async () =>
+      (await as(viewer.cookie).get('/api/listings')).body.data.items.map((l) => l.id);
+
+    expect(await browseIds()).toContain(listing.id);
+    await suspend(admin.cookie, creator.user._id);
+    expect(await browseIds()).not.toContain(listing.id);
+    expect((await Listing.findById(listing.id)).status).toBe('OPEN');
+
+    await reinstate(admin.cookie, creator.user._id);
+    expect(await browseIds()).toContain(listing.id);
+  });
+
+  it("blocks approving a suspended user's pending claim, and leaves it PENDING", async () => {
+    const admin = await makeUser({ role: 'ADMIN' });
+    const finder = await makeUser();
+    const claimant = await makeUser();
+    const listing = await createListing(finder.cookie);
+    const claim = await submit(claimant.cookie, listing.id);
+
+    await suspend(admin.cookie, claimant.user._id);
+    const approve = await as(finder.cookie).post(`/api/claims/${claim.id}/approve`, {
+      handoverInstructions: HANDOVER,
+    });
+    expect(approve.status).toBe(409);
+    expect((await Claim.findById(claim.id)).status).toBe('PENDING');
+    expect((await Listing.findById(listing.id)).status).toBe('OPEN');
+  });
+
+  it('logs both actions with the user as a participant, and never sends a password hash', async () => {
+    const admin = await makeUser({ role: 'ADMIN' });
+    const { user } = await makeUser();
+    const bodies = [
+      (await as(admin.cookie).get('/api/admin/users')).body,
+      (await suspend(admin.cookie, user._id)).body,
+      (await reinstate(admin.cookie, user._id)).body,
+    ];
+    for (const body of bodies) {
+      expect(JSON.stringify(body)).not.toMatch(/passwordHash|not-a-real-hash|suspendedReason/);
+    }
+
+    const entries = await ActivityLog.find({ targetUser: user._id }).sort({ createdAt: 1 }).lean();
+    expect(entries.map((e) => e.action)).toEqual(['USER_SUSPENDED', 'USER_REINSTATED']);
+    for (const e of entries) {
+      expect(String(e.actor)).toBe(String(admin.user._id));
+      expect(e.participants.map(String)).toEqual([String(user._id)]);
+    }
+    const feed = await as(admin.cookie).get('/api/admin/activity');
+    expect(feed.body.data.items[0]).toMatchObject({
+      action: 'USER_REINSTATED',
+      targetUser: { id: String(user._id) },
+    });
+  });
+
+  it('rolls back the suspension when writing the activity entry fails', async () => {
+    const admin = await makeUser({ role: 'ADMIN' });
+    const creator = await makeUser();
+    const listing = await createListing(creator.cookie);
+    vi.spyOn(ActivityLog, 'create').mockRejectedValueOnce(new Error('write failed'));
+
+    expect((await suspend(admin.cookie, creator.user._id)).status).toBe(500);
+    expect((await User.findById(creator.user._id)).status).toBe('ACTIVE');
+    expect((await Listing.findById(listing.id)).creatorSuspended).toBe(false);
   });
 });

@@ -2,7 +2,7 @@
 
 A privacy-first campus lost-and-found platform. Students report lost and found items, and owners claim found items by describing details only the real owner would know. The finder checks those details against private information they recorded and approves or rejects the claim.
 
-> **Status:** in development. Phase 0 (scaffold), Phase 1 (authentication and reference data), Phase 2 (listings: report, browse, search, detail, edit, close, recover), search and discovery improvements (date range, debounced search, measured indexes) and **claims** (submit, review next to the private details, atomic approval, reject, withdraw, contact reveal, My claims, Claims to review) are implemented, followed by an integration, QA and UI polish pass (see [docs/TESTING.md](docs/TESTING.md)). Activity feeds (My activity, listing timelines) and admin listing moderation (all listings, removal, platform activity) are implemented. Admin user suspension is **not implemented yet**. See [docs/PROGRESS.md](docs/PROGRESS.md) for the checklist and [docs/PRD.md](docs/PRD.md) for the planned scope.
+> **Status:** in development. Phase 0 (scaffold), Phase 1 (authentication and reference data), Phase 2 (listings: report, browse, search, detail, edit, close, recover), search and discovery improvements (date range, debounced search, measured indexes) and **claims** (submit, review next to the private details, atomic approval, reject, withdraw, contact reveal, My claims, Claims to review) are implemented, followed by an integration, QA and UI polish pass (see [docs/TESTING.md](docs/TESTING.md)). Activity feeds (My activity, listing timelines) and admin moderation (all listings, removal, platform activity, user suspension and reinstatement) are implemented. See [docs/PROGRESS.md](docs/PROGRESS.md) for the checklist and [docs/PRD.md](docs/PRD.md) for the planned scope.
 
 ## Documentation
 
@@ -67,13 +67,14 @@ The script never prints the password. You can remove the three values from `.env
 
 ### Demo data
 
-For a quick demo, fill an empty development database with three accounts, six listings (LOST and FOUND), one pending claim and one approved claim:
+For a quick demo, fill an empty development database with five accounts, seven listings (LOST and FOUND), one pending claim, one approved claim, one removed listing and one suspended user:
 
 ```bash
 DEMO_PASSWORD='choose-one-8+chars' npm run seed:demo -w server
 ```
 
-- The accounts are `demo.finder`, `demo.owner` and `demo.student` at `example.edu`, or at `ALLOWED_EMAIL_DOMAIN` if that is set. All three use `DEMO_PASSWORD`, which the script never prints.
+- The accounts are `demo.finder`, `demo.owner`, `demo.student`, `demo.spammer` (suspended) and `demo.moderator` (an admin) at `example.edu`, or at `ALLOWED_EMAIL_DOMAIN` if that is set. All five use `DEMO_PASSWORD`, which the script never prints.
+- Log in as **demo.moderator** to see the removed advert and the suspended account in the admin area.
 - Log in as **demo.finder** to review the pending claim on "Black phone in a blue case". **demo.student**'s claim on "Blue water bottle" is already approved, so both of them see each other's contact details.
 - The data goes through the real services, so it follows every rule and writes activity entries.
 - It refuses to run if the demo accounts already exist, and with `NODE_ENV=production`.

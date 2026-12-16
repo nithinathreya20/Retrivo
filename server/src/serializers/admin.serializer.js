@@ -63,6 +63,18 @@ export function toAdminListingDetail({ listing, claims }) {
   };
 }
 
+/** A row in the admin user list (FR-56). Never the password hash or suspension reason. */
+export function toAdminUser(user) {
+  return {
+    id: String(user._id),
+    name: user.name,
+    email: user.email,
+    role: user.role,
+    status: user.status,
+    createdAt: user.createdAt,
+  };
+}
+
 /** One entry of the platform activity feed (FR-52). Entries never hold private text (FR-42). */
 export function toAdminActivity(entry) {
   return {

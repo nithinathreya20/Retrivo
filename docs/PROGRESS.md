@@ -112,8 +112,15 @@ Status as of 2026-12-15. A box is ticked only when the code exists **and** its a
 - [x] `server/tests/activity.test.js` (7): involvement only, no claimant identity, no private names or text, paging and order, creator-only timeline
 - [x] Client: My activity page (`/me/activity`, USER nav link), Timeline on the owner panel, labels from the viewer's side; `client/src/pages/activity.test.jsx` (8)
 
+## Admin user management (2026-12-16)
+
+- [x] `GET /api/admin/users`: search by name or email (plain text, at most 100 characters), paged; name, email, role, status and join date only (FR-56)
+- [x] Suspend (required reason) and reinstate: self → 400, admin → 403, then a conditional status change or 409 (R-9); one transaction that also syncs `creatorSuspended` on the user's listings and writes USER_SUSPENDED / USER_REINSTATED with the user as participant (FR-57, R-11, R-13). Listing and claim statuses unchanged
+- [x] `server/tests/admin.test.js` (+11): route access, search, check order, 409s, session and login blocked then restored, Browse hiding and return, approval blocked, activity entries, no password hash, rollback
+- [x] Client: Users tab with search, status badges, suspend with a reason and reinstate, both confirmed; `client/src/pages/admin.test.jsx` (+4)
+- [x] Demo seed: a moderator account, a suspended user and a removed listing
+
 ## Not started
 
-- [ ] Admin: user list, suspension and reinstatement (FR-56, FR-57, US-17)
 - [ ] README API summary
 - [ ] Committed browser end-to-end tests (L-23)

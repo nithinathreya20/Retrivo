@@ -35,10 +35,10 @@ export const CAUSE_LABEL = {
 export const REMOVAL_REASON_MIN = 3;
 export const REMOVAL_REASON_MAX = 500;
 
-/** Mirrors removeListingSchema on the server; the server checks again. */
-export function validateRemovalReason(reason) {
+/** Mirrors removeListingSchema on the server (also used for suspension); the server checks again. */
+export function validateRemovalReason(reason, missing = 'Give a reason for removing this listing') {
   const length = reason.trim().length;
-  if (length === 0) return 'Give a reason for removing this listing';
+  if (length === 0) return missing;
   if (length < REMOVAL_REASON_MIN) {
     return `Reason must be at least ${REMOVAL_REASON_MIN} characters`;
   }
@@ -51,4 +51,14 @@ export function validateRemovalReason(reason) {
 /** POST /api/admin/listings/:id/remove. Resolves to the updated admin detail. */
 export function removeListing(id, reason) {
   return api.post(`/admin/listings/${id}/remove`, { reason: reason.trim() });
+}
+
+/** POST /api/admin/users/:id/suspend (FR-57). The server refuses yourself (400) and admins (403). */
+export function suspendUser(id, reason) {
+  return api.post(`/admin/users/${id}/suspend`, { reason: reason.trim() });
+}
+
+/** POST /api/admin/users/:id/reinstate (FR-57). */
+export function reinstateUser(id) {
+  return api.post(`/admin/users/${id}/reinstate`, {});
 }

@@ -210,3 +210,10 @@ export const removeListingSchema = z.object({
 });
 
 export const mineQuerySchema = z.object({ page: pageSchema, limit: limitSchema });
+
+/** Admin user list (FR-56): search by name or email, paged. */
+export const adminUsersQuerySchema = z.object({
+  q: optionalText(100, 'Search'),
+  page: pageSchema,
+  limit: limitSchema,
+});

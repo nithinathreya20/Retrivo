@@ -1,10 +1,10 @@
 /**
- * Adds demo data to the database in server/.env: three accounts, six listings,
- * one pending and one approved claim. For local demos only.
+ * Adds demo data to the database in server/.env: five accounts (one moderator,
+ * one suspended), seven listings (one removed), one pending and one approved claim. For local demos only.
  *
  *   DEMO_PASSWORD='...' npm run seed:demo -w server
  *
- * The password (registration rules apply) is used for all three accounts and
+ * The password (registration rules apply) is used for all five accounts and
  * is never printed. The script refuses to run if the demo accounts exist.
  */
 import { connectDB, disconnectDB, ensureIndexes } from '../src/db/connect.js';
