@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useAuth } from '../auth/AuthContext.js';
 import { validateRegister } from '../lib/validation.js';
-import AuthCard from '../components/AuthCard.jsx';
+import AuthLayout from '../components/AuthLayout.jsx';
 import TextField from '../components/TextField.jsx';
 import Alert from '../components/Alert.jsx';
 
@@ -42,10 +42,11 @@ export default function RegisterPage() {
 
   const next = searchParams.get('next');
   return (
-    <AuthCard
+    <AuthLayout
       title="Create your account"
+      subtitle="It takes a minute. Then report what you lost or found."
       footer={
-        <>
+        <p>
           Already registered?{' '}
           <Link
             to={next ? `/login?next=${encodeURIComponent(next)}` : '/login'}
@@ -53,10 +54,10 @@ export default function RegisterPage() {
           >
             Log in
           </Link>
-        </>
+        </p>
       }
     >
-      <form onSubmit={handleSubmit} noValidate className="space-y-4">
+      <form onSubmit={handleSubmit} noValidate className="space-y-3 sm:space-y-4">
         <Alert>{formError}</Alert>
         <TextField
           label="Full name"
@@ -94,11 +95,11 @@ export default function RegisterPage() {
         <button
           type="submit"
           disabled={submitting}
-          className="w-full rounded-md bg-brand-600 px-4 py-2 font-medium text-white hover:bg-brand-700 disabled:opacity-60"
+          className="w-full rounded-md bg-brand-600 px-4 py-2.5 font-medium text-white shadow-sm hover:bg-brand-700 disabled:opacity-60"
         >
           {submitting ? 'Creating account…' : 'Create account'}
         </button>
       </form>
-    </AuthCard>
+    </AuthLayout>
   );
 }

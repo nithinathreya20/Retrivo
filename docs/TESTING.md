@@ -1,6 +1,6 @@
 # Retrivo: Testing
 
-Status as of 2026-12-16, after the integration and QA pass ("Phase 5"), the fixes from Code0's final review, activity feeds and admin moderation. Every number below comes from an actual run. Requirement IDs refer to [PRD.md](./PRD.md); limitation IDs to [KNOWN_LIMITATIONS.md](./KNOWN_LIMITATIONS.md).
+Status as of 2026-12-16, covering the finished MVP: the integration and QA pass, the fixes from Code0's final review, activity feeds, admin moderation and the header notification badges. Every number below comes from an actual run. Requirement IDs refer to [PRD.md](./PRD.md); limitation IDs to [KNOWN_LIMITATIONS.md](./KNOWN_LIMITATIONS.md).
 
 ## 1. How to run
 
@@ -19,8 +19,8 @@ The server tests start their own in-memory MongoDB replica set (`mongodb-memory-
 
 | Check | Result |
 |---|---|
-| Server tests | **290 passed**, 15 files |
-| Client tests | **126 passed**, 7 files |
+| Server tests | **296 passed**, 16 files |
+| Client tests | **135 passed**, 8 files |
 | ESLint | clean |
 | Prettier | clean |
 | Client build | succeeds |
@@ -48,6 +48,7 @@ Vitest and Supertest drive the real Express app against a one-member in-memory r
 | `demoSeed.test.js` | The demo data script: five accounts (one admin moderator, one suspended user) with hashed passwords, seven listings including a removed one, a pending and an approved claim; campus domain; refuses to run twice or with a weak password |
 | `activity.test.js` | My activity and the listing timeline: only entries the user is involved in, no claimant identity before approval, no private field names or claim text, ordering and paging, timeline for the creator only |
 | `admin.test.js` | Every admin route: 401 signed out, 403 for a USER; all statuses listed; a recursive check that no admin response contains private fields; removal cancels pending claims, hides from Browse, keeps approved claims, 409 twice, rolls back, races approval; user search, suspend/reinstate check order, 409s, session and login blocked then restored, Browse hiding, approval blocked, rollback; overview counts with zeros |
+| `notifications.test.js` | `/api/notifications`: needs a session; items from before the first check never count; each new claim and decision counts once until its page is opened; a claimant's own withdrawal isn't counted for them but is for the creator; admins get other people's platform activity; sections outside the caller's role are refused |
 | `production.test.js` | `NODE_ENV=production`: cookie `HttpOnly`, `SameSite=Lax` and `Secure`, cleared with the same flags; only the configured origin allowed; unexpected errors hidden behind "Something went wrong"; helmet headers (HSTS, CSP, frame options) |
 
 ### 3.2 Client (`client/src/**/*.test.*`)
@@ -62,6 +63,7 @@ Vitest, jsdom and React Testing Library render the real route table inside the r
 | `pages/claims.test.jsx` | Claim form validation and body (never the URL), one request per double click, own-claim panel and withdraw, review panel next to the private details, approve and reject confirmations, server 409, edit lock, My claims, Claims to review |
 | `pages/activity.test.jsx` | My activity in the nav for USERs only, entries linking to their listing, empty, error with retry, paging; the owner's timeline on the listing page |
 | `pages/admin.test.jsx` | Admin tabs; Listings filters in the URL; listing detail with claim statuses and no claim text; removal with a required reason in one request, 409 shown, 404 page; not available to a USER; Activity tab; Users search, suspend with a reason and reinstate; overview counts |
+| `components/notifications.test.jsx` | Header red dots only on sections with something new, none when nothing is new; a dot appears when something arrives and clears when its page is opened; admin dot on the Admin link and Activity tab; polling every 10 s while visible, paused while hidden, refresh when shown; account menu opens and closes with mouse and keyboard |
 | `pages/integration.test.jsx` | Added in the QA pass: `#claims` deep link focuses the claims; focus moves into each confirmation and the claim form; Lost/Found arrow keys; skip link; double click on Report and Log in sends one request; **session expiring mid-use** goes to login with a notice and `next`; **network failure** shows a message and retry; **503** shows the server's message without logging out; health 503 in the dev check; **two filters changed in the same render both kept** |
 
 ### 3.3 Checking that the tests can fail

@@ -41,7 +41,7 @@ export default function AccountMenu({ counts }) {
     setLogoutError(null);
     try {
       await logout();
-      navigate('/', { replace: true });
+      navigate('/login', { replace: true });
     } catch {
       // The session is still active on the server; say so instead of hiding it.
       setLogoutError('Logout failed. You are still logged in. Please try again.');

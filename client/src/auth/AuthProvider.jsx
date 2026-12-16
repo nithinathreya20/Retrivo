@@ -12,7 +12,7 @@ const SIGNED_OUT_CODES = new Set(['UNAUTHORIZED', 'ACCOUNT_SUSPENDED']);
  * the session without any token in JavaScript or localStorage (FR-04).
  */
 export default function AuthProvider({ children }) {
-  // endedBy: 'logout' when the user logged out on purpose (guards then go to '/'
+  // endedBy: 'logout' when the user logged out on purpose (guards then go to '/login'
   // instead of /login), otherwise null.
   const [state, setState] = useState({ status: 'loading', user: null, endedBy: null });
   const [notice, setNotice] = useState(null);

@@ -54,16 +54,20 @@ export function mockApi(handlers) {
     if (!handler) throw new Error(`Unexpected request: ${key}`);
     return handler(init.body ? JSON.parse(init.body) : undefined, url);
   });
-  // Header badge calls happen on every page. Unless a test handles them
-  // itself, answer "nothing new" here so they don't show up in fetchMock.calls.
-  const handlesNotifications = Object.keys(handlers).some((key) =>
-    key.includes('/api/notifications'),
-  );
+  // Header badge calls happen on every page, and the login page's dev-only
+  // health check on every visit. Unless a test handles them itself, answer
+  // them here ("nothing new", "connected") so they don't show up in fetchMock.calls.
+  const handles = (path) => Object.keys(handlers).some((key) => key.includes(path));
+  const handlesNotifications = handles('/api/notifications');
+  const handlesHealth = handles('/api/health');
   vi.stubGlobal('fetch', (url, init = {}) => {
     if (!handlesNotifications && url.startsWith('/api/notifications')) {
       return Promise.resolve(
         init.method === 'POST' ? jsonResponse(204) : jsonResponse(200, { data: {} }),
       );
+    }
+    if (!handlesHealth && url === '/api/health') {
+      return Promise.resolve(jsonResponse(200, { status: 'ok', database: 'connected' }));
     }
     return fetchMock(url, init);
   });

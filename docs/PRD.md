@@ -3,10 +3,10 @@
 | Field | Value |
 |---|---|
 | Product | Retrivo, a privacy-first campus lost-and-found platform |
-| Document status | Draft v0.4. Code0 review decisions applied (§5.1); Phase 1 decisions added (A19–A21); Phase 2 decisions added (A22); search and discovery decisions added (A23); claims decisions added (A24). **Implemented:** Phase 0 scaffold, Phase 1 accounts (FR-01 to FR-09, US-01 to US-03), Phase 2 listings (FR-10 to FR-17, FR-20 to FR-27) including the FR-24 date filter, and claims (FR-30 to FR-39, US-09 to US-12). See [PROGRESS.md](./PROGRESS.md). Activity feeds and administration are not built yet. |
+| Document status | Final. Includes the Code0 review decisions (§5.1) and implementation decisions A19–A24. Every Must requirement is implemented: accounts, listings with search and filters, private claims with atomic approval, activity feeds and admin moderation. |
 | Context | MERN-stack Software Developer Intern assessment (Frigga Cloud), 48-hour delivery window |
 | Stack | React + Vite, Tailwind CSS, React Router, Node.js, Express, MongoDB (local, single-node replica set), Mongoose, JavaScript, JWT in HTTP-only cookies, bcrypt, Zod |
-| Related docs | [USER_FLOWS.md](./USER_FLOWS.md), [KNOWN_LIMITATIONS.md](./KNOWN_LIMITATIONS.md), [ARCHITECTURE.md](./ARCHITECTURE.md), [API_DOCUMENTATION.md](./API_DOCUMENTATION.md), [DATABASE.md](./DATABASE.md), [PROGRESS.md](./PROGRESS.md) |
+| Related docs | [USER_FLOWS.md](./USER_FLOWS.md), [KNOWN_LIMITATIONS.md](./KNOWN_LIMITATIONS.md), [ARCHITECTURE.md](./ARCHITECTURE.md), [API_DOCUMENTATION.md](./API_DOCUMENTATION.md), [DATABASE.md](./DATABASE.md), [TESTING.md](./TESTING.md) |
 
 Requirement priority uses MoSCoW: **M** = Must (MVP), **S** = Should (build if time allows, in the order listed), **C** = Could (only if everything else is done).
 

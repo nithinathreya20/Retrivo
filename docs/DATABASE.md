@@ -1,6 +1,6 @@
 # Retrivo: Database
 
-Status: describes the collections **implemented so far**: users, listings, claims and activity logs, with the Browse indexes revised in the search and discovery work. Requirement IDs refer to [PRD.md](./PRD.md).
+Status: describes the collections **as built**: users, listings, claims and activity logs, with the Browse indexes revised in the search and discovery work. Requirement IDs refer to [PRD.md](./PRD.md).
 
 MongoDB, accessed through Mongoose 9. Locally it runs as a **single-node replica set** (`rs0`) because multi-document changes use transactions; the server refuses to start against a standalone `mongod` (README "Local MongoDB"). Mongoose `strictQuery` is on, so filter keys that aren't in a schema are ignored (NFR-S8).
 
@@ -17,7 +17,7 @@ MongoDB, accessed through Mongoose 9. Locally it runs as a **single-node replica
 | `passwordHash` | String | bcrypt, cost 12. `select: false`: never loaded unless a query asks for it |
 | `role` | `USER` \| `ADMIN` | Always `USER` from registration; `ADMIN` only via the seed script |
 | `status` | `ACTIVE` \| `SUSPENDED` | Checked on every authenticated request |
-| `suspendedReason` | String, ≤ 500 | Set by the admin phase |
+| `suspendedReason` | String, ≤ 500 | Set by an admin when suspending; cleared on reinstatement |
 | `seenAt.reviews`, `.claims`, `.activity`, `.admin` | Date | When the user last opened that page; newer items count toward the header badges. Missing = never checked: set to the time of the first check, so older items never count. Only moved forward (`$max`) |
 | `createdAt`, `updatedAt` | Date | Mongoose timestamps |
 
@@ -34,13 +34,13 @@ MongoDB, accessed through Mongoose 9. Locally it runs as a **single-node replica
 | `privateDetails` | String, 10–1000 | **Creator only** | FOUND only (required there). `select: false` |
 | `status` | `OPEN` \| `CLAIMED` \| `RECOVERED` \| `CLOSED` \| `REMOVED` | Public | Default `OPEN`; changed only by conditional updates |
 | `createdBy` | ObjectId → users | **Never sent** | Set from the session (A4: reporters stay anonymous) |
-| `creatorSuspended` | Boolean | Never sent | Lets Browse hide suspended users' open listings without a join (R-11). Always `false` until the admin phase keeps it in sync |
+| `creatorSuspended` | Boolean | Never sent | Lets Browse hide suspended users' open listings without a join (R-11). Kept in sync by the admin suspend and reinstate transactions |
 | `claimCount` | Number, default 0 | Creator | Claims of any status ever made. Editing requires 0 (R-4). Changed only inside claim transactions (§4.1) |
 | `pendingClaimCount` | Number, default 0 | Creator | Claims still `PENDING`. Capped at 10 (R-5); shown on My listings (FR-17); set to 0 on approve and close |
 | `claimedAt` | Date | Creator | Set when a claim is approved |
 | `closedReason`, `closedAt` | String ≤ 500, Date | Creator | Set when the creator closes the listing |
 | `recoveredAt` | Date | Creator | |
-| `removedReason` | String ≤ 500 | Creator | Set by an admin (later phase) |
+| `removedReason` | String ≤ 500 | Creator | Set by an admin when removing the listing |
 | `createdAt`, `updatedAt` | Date | `createdAt` public | |
 
 ### `claims` (`server/src/models/Claim.js`)
@@ -65,18 +65,19 @@ Admins see none of the private fields (A9). There is no admin claim serializer w
 
 ### `activitylogs` (`server/src/models/ActivityLog.js`)
 
-Append-only record of domain events (A15, FR-40). No endpoint reads it yet (the "My activity" feed is a later phase).
+Append-only record of domain events (A15, FR-40). Read by My activity (`GET /api/activity/mine`), the creator's listing timeline (`GET /api/listings/:id/activity`), the admin activity feed (`GET /api/admin/activity`) and the header badges (`/api/notifications`).
 
 | Field | Type | Notes |
 |---|---|---|
-| `action` | `LISTING_CREATED` \| `LISTING_UPDATED` \| `LISTING_CLOSED` \| `LISTING_RECOVERED` \| `CLAIM_SUBMITTED` \| `CLAIM_APPROVED` \| `CLAIM_REJECTED` \| `CLAIM_WITHDRAWN` \| `CLAIM_CANCELLED` | Admin actions are added later |
+| `action` | `LISTING_CREATED` \| `LISTING_UPDATED` \| `LISTING_CLOSED` \| `LISTING_RECOVERED` \| `CLAIM_SUBMITTED` \| `CLAIM_APPROVED` \| `CLAIM_REJECTED` \| `CLAIM_WITHDRAWN` \| `CLAIM_CANCELLED` \| `LISTING_REMOVED` \| `USER_SUSPENDED` \| `USER_REINSTATED` | The last three are admin moderation actions |
 | `actor` | ObjectId → users | Who did it |
 | `listing` | ObjectId → listings | |
 | `claim` | ObjectId → claims | Claim events only |
+| `targetUser` | ObjectId → users | `USER_SUSPENDED` and `USER_REINSTATED` only: the account the admin acted on. An entry is about either a listing or a user |
 | `participants` | [ObjectId → users] | Who may see the entry in their feed |
 | `metadata.listingTitle`, `metadata.listingType` | String | Public values only |
 | `metadata.changedFields` | [String] | `LISTING_UPDATED` only: the **names** of edited fields, never their values |
-| `metadata.cause` | `ANOTHER_CLAIM_APPROVED` \| `LISTING_CLOSED` | Automatic rejections and cancellations only |
+| `metadata.cause` | `ANOTHER_CLAIM_APPROVED` \| `LISTING_CLOSED` \| `LISTING_REMOVED` | Automatic rejections and cancellations only |
 | `createdAt` | Date | No `updatedAt`: entries never change |
 
 **Append-only.** The app only inserts entries, and there is no HTTP route that changes or deletes them. The model also refuses every Mongoose update, replace and delete (query middleware), and re-saving an existing entry, so a future endpoint or bug can't rewrite history by accident. Someone with direct database access still can (L-42). Claim entries never contain claim text, handover instructions, notes or private details (FR-42); a test checks the stored entries for each.
@@ -94,7 +95,10 @@ Append-only record of domain events (A15, FR-40). No endpoint reads it yet (the 
 | claims | `{ listing: 1, status: 1 }` | A listing's pending claims: rejected on approval, cancelled on close (NFR-D3) |
 | claims | `{ claimant: 1, createdAt: -1, _id: -1 }` | My claims, newest first, without an in-memory sort |
 | claims | `{ listingOwner: 1, status: 1, createdAt: -1, _id: -1 }` | Claims to review: one creator's pending claims, newest first |
-| activitylogs | `{ participants: 1, createdAt: -1 }` | The planned activity feed |
+| activitylogs | `{ participants: 1, createdAt: -1 }` | My activity: entries the user takes part in (NFR-D3) |
+| activitylogs | `{ actor: 1, createdAt: -1 }` | My activity: entries the user performed (FR-41) |
+| activitylogs | `{ listing: 1, createdAt: -1 }` | A listing's timeline (FR-43) |
+| activitylogs | `{ createdAt: -1 }` | The admin's platform-wide feed (FR-52) |
 
 The claim indexes follow the same equality-then-sort rule as Browse (§2.1). They weren't measured with `explain`: claim lists are per user or per listing and small (a listing has at most 10 pending claims).
 
@@ -102,13 +106,13 @@ The claim indexes follow the same equality-then-sort rule as Browse (§2.1). The
 
 Every Browse query filters on one exact `status` (default `OPEN`) and sorts by `createdAt`, then `_id`. MongoDB can return a page straight from an index, without sorting in memory, only if the index has the **equality** fields first and the **sort** fields next. It then reads entries in page order and stops after one page.
 
-The Phase 2 index `{ status, type, category, createdAt }` didn't meet that rule for most queries: with no `type` filter, `category` and `createdAt` aren't in order after `status`, so MongoDB read every matching entry and sorted them in memory.
+The earlier index `{ status, type, category, createdAt }` didn't meet that rule for most queries: with no `type` filter, `category` and `createdAt` aren't in order after `status`, so MongoDB read every matching entry and sorted them in memory.
 
 **Startup waits for indexes.** `ensureIndexes()` in [server/src/db/connect.js](../server/src/db/connect.js) builds every model's indexes before the server listens, and the server refuses to start if one fails (for example a unique index over data that already has duplicates). Before this, Mongoose built them in the background and a failure was silent (Code0 CL-1).
 
 Measured with `npm run db:explain -w server` ([server/scripts/explain-browse.js](../server/scripts/explain-browse.js)): 5,000 random listings in a throwaway in-memory MongoDB, about two thirds OPEN, page size 12, the real Browse filter from `buildBrowseQuery`. Numbers are documents read to return one page; random data, so they vary a little between runs.
 
-| Query | No indexes | Phase 2 index | Current indexes |
+| Query | No indexes | Earlier index | Current indexes |
 |---|---|---|---|
 | Default (Open, newest) | 5,000, sorted in memory | 3,327, sorted in memory | **12**, no sort |
 | `type=FOUND` | 5,000, sorted | 1,706, sorted | **12** |
@@ -134,8 +138,8 @@ Decisions:
 An existing development database keeps indexes Mongoose created earlier; Mongoose adds new ones at startup but never drops old ones. The old indexes are harmless but redundant (extra work on every write). To remove them in `mongosh`, after the server has started once with the new schema:
 
 ```js
-db.listings.dropIndex('status_1_type_1_category_1_createdAt_-1')   // Phase 2, if present
-db.listings.dropIndex('status_1_createdAt_-1__id_-1')              // Phase 3 versions,
+db.listings.dropIndex('status_1_type_1_category_1_createdAt_-1')   // earlier index, if present
+db.listings.dropIndex('status_1_createdAt_-1__id_-1')              // previous indexes,
 db.listings.dropIndex('status_1_type_1_createdAt_-1__id_-1')       // replaced by the ones
 db.listings.dropIndex('status_1_category_1_createdAt_-1__id_-1')   // ending in creatorSuspended
 db.listings.dropIndex('createdBy_1_createdAt_-1')                  // replaced by ..._id_-1

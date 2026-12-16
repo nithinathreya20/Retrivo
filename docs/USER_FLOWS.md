@@ -1,6 +1,6 @@
 # Retrivo: User Flows
 
-Status: draft. Implemented: the authentication flows (§2, Phase 1) and the listing flows (Phase 2): Browse with search and filters (§4.1), reporting lost and found items (§3.1, §4.4), the detail page with the owner panel, editing, closing (§3.3) and marking recovered. Claims are implemented too: claiming (§4.2), reviewing (§3.2), tracking claims (§4.3), withdrawing, and closing with claims (§3.3). Activity (§5) and admin (§6) are not built yet. The navigation bar is described in §1. Requirement IDs (FR-xx, US-xx, Ax) refer to [PRD.md](./PRD.md).
+Status: final. Every flow in this document is implemented: authentication (§2), reporting and managing listings (§3.1, §3.3, §4.4), Browse with search and filters (§4.1), claiming, reviewing and tracking claims (§3.2, §4.2, §4.3), activity (§5) and admin (§6). The navigation bar is described in §1. Requirement IDs (FR-xx, US-xx, Ax) refer to [PRD.md](./PRD.md).
 
 Diagrams use Mermaid, which renders on GitHub.
 
@@ -10,9 +10,9 @@ Diagrams use Mermaid, which renders on GitHub.
 
 | Route | Page | Access |
 |---|---|---|
-| `/` | Landing: what Retrivo is, how private verification works, sign-in and register buttons | Public (signed-in users are redirected to `/browse`) |
+| `/` | No page of its own: opens `/login`, which sends a signed-in user on to `/browse` | Public |
 | `/register` | Register form | Public only |
-| `/login` | Login form (returns to the page the user was originally trying to reach) | Public only |
+| `/login` | What Retrivo is and how private verification works (left), login form (right). Returns to the page the user was originally trying to reach | Public only |
 | `/browse` | Search, filters, paginated listing grid | USER, ADMIN |
 | `/listings/new` | Report an item (LOST/FOUND toggle) | USER only (admins are moderators, R-2) |
 | `/listings/:id` | Listing detail; claim form; owner panel with private details, claims and timeline | USER, ADMIN |
@@ -25,6 +25,7 @@ Diagrams use Mermaid, which renders on GitHub.
 | `/admin/listings/:id` | Admin listing detail: public fields, status, creator identity, claim statuses and claimant identities. No verification data. | ADMIN |
 | `*` | 404 | Any |
 
+Navigation bar for a visitor: **Log in · Register**. `/login` and `/register` are full-page, without the header and footer, and exactly one screen tall (the page never scrolls): what Retrivo does on the left, the form on the right. Phones and tablets show only the logo and the form. If the form can't fit (very small screen, zoom), only the form area scrolls. Each links to the other.
 Navigation bar for a USER: **Browse · Report item · account menu**. The account menu (the user's initial, plus their name from the `sm` breakpoint) holds **My listings · Claims to review · My claims · My activity · Log out**. On phones, Report item shows as a "+" icon.
 Navigation bar for an ADMIN: **Browse · Admin · account menu** (Log out only). Admins don't report or claim items (R-2).
 New items show as a red dot (no number) on Claims to review, My claims, My activity and Admin (and on the admin Activity tab). The account menu button shows a red dot on the avatar when any section inside has something new (see API_DOCUMENTATION.md, Notifications).
@@ -50,14 +51,14 @@ flowchart TD
 ### 2.2 Log in and session restore (US-02)
 
 1. The user opens a protected page while signed out. The app redirects to `/login?next=/that/page`.
-2. The user submits email and password and the client calls `POST /api/auth/login`.
+2. The login page is split in two on wide screens: what Retrivo does on the left, the form on the right. On phones and tablets the form comes first. The user submits email and password and the client calls `POST /api/auth/login`.
 3. On 401, the page shows the generic message "Invalid email or password". On 429, it shows "Too many attempts, try again later".
 4. On 200, the cookie is set and the user is redirected to `next`, or to `/browse` if there is no `next`.
 5. On every app load, the client calls `GET /api/auth/me`. On 200 the user is restored; on 401 the app treats the user as signed out. While this request is pending, protected routes show a loading state instead of redirecting.
 
 ### 2.3 Log out (US-03)
 
-The user clicks **Log out**. The client calls `POST /api/auth/logout`, the server clears the cookie, the client clears its auth state, and the user is redirected to `/`.
+The user clicks **Log out**. The client calls `POST /api/auth/logout`, the server clears the cookie, the client clears its auth state, and the user is redirected to `/login`.
 
 ---
 

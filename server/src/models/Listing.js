@@ -36,7 +36,7 @@ const listingSchema = new mongoose.Schema(
     },
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
     // Copied from the creator's account status so Browse can hide suspended
-    // users' listings without a join (R-11). Kept in sync by the admin phase.
+    // users' listings without a join (R-11). The admin suspend/reinstate transactions keep it in sync.
     creatorSuspended: { type: Boolean, default: false, required: true },
     // Claim counters, changed only inside the claim transactions (FOUND only).
     // They live on the listing so each rule is one conditional update on this

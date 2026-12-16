@@ -14,8 +14,8 @@ export function RequireAuth({ roles }) {
   const location = useLocation();
 
   if (status === 'loading') return <Spinner label="Checking your session…" />;
-  // After an intentional logout, go to the landing page (USER_FLOWS §2.3).
-  if (status !== 'authenticated' && endedBy === 'logout') return <Navigate to="/" replace />;
+  // After an intentional logout, go to the login page (USER_FLOWS §2.3).
+  if (status !== 'authenticated' && endedBy === 'logout') return <Navigate to="/login" replace />;
   if (status !== 'authenticated') {
     const next = encodeURIComponent(location.pathname + location.search);
     return <Navigate to={`/login?next=${next}`} replace />;

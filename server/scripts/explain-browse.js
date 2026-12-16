@@ -22,8 +22,8 @@ const PAGE_SIZE = 12;
 
 const INDEX_SETS = {
   'no secondary indexes': [],
-  'Phase 2 index': [{ status: 1, type: 1, category: 1, createdAt: -1 }],
-  'Phase 3 indexes': [
+  'earlier index': [{ status: 1, type: 1, category: 1, createdAt: -1 }],
+  'previous indexes': [
     { status: 1, createdAt: -1, _id: -1 },
     { status: 1, type: 1, createdAt: -1, _id: -1 },
     { status: 1, category: 1, createdAt: -1, _id: -1 },

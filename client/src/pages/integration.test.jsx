@@ -121,8 +121,8 @@ describe('keyboard focus', () => {
   });
 
   it('offers a skip link to the main content', async () => {
-    mockApi({ 'GET /api/auth/me': meAs(null) });
-    renderApp('/');
+    mockApi({ 'GET /api/auth/me': meAs(users.user) });
+    renderApp('/browse');
     const skip = await screen.findByRole('link', { name: 'Skip to main content' });
     expect(skip).toHaveAttribute('href', '#main');
     expect(document.getElementById('main')).toBeInTheDocument();

@@ -11,7 +11,7 @@ const userSchema = new mongoose.Schema(
     // Never loaded unless a query asks for it with .select('+passwordHash') (NFR-S1).
     passwordHash: { type: String, required: true, select: false },
     role: { type: String, enum: Object.values(ROLES), default: ROLES.USER, required: true },
-    // FR-09. Suspend/reinstate endpoints arrive with the admin phase (R-18).
+    // FR-09. Changed only by the admin suspend/reinstate endpoints.
     status: {
       type: String,
       enum: Object.values(USER_STATUS),

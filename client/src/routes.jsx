@@ -1,6 +1,6 @@
+import { Navigate } from 'react-router';
 import Layout from './components/Layout.jsx';
 import { PublicOnly, RequireAuth } from './auth/guards.jsx';
-import LandingPage from './pages/LandingPage.jsx';
 import LoginPage from './pages/LoginPage.jsx';
 import RegisterPage from './pages/RegisterPage.jsx';
 import BrowsePage from './pages/BrowsePage.jsx';
@@ -18,20 +18,22 @@ import ClaimsToReviewPage from './pages/ClaimsToReviewPage.jsx';
 import MyActivityPage from './pages/MyActivityPage.jsx';
 import NotFoundPage from './pages/NotFoundPage.jsx';
 
-// Routes from docs/USER_FLOWS.md §1, added phase by phase. Exported separately
+// Routes from docs/USER_FLOWS.md §1. Exported separately
 // from the browser router so tests can mount them in a memory router.
 export const routes = [
   {
+    // Login and register are full-page (AuthLayout), without the header and footer.
+    element: <PublicOnly />,
+    children: [
+      { path: '/login', element: <LoginPage /> },
+      { path: '/register', element: <RegisterPage /> },
+    ],
+  },
+  {
     element: <Layout />,
     children: [
-      { path: '/', element: <LandingPage /> },
-      {
-        element: <PublicOnly />,
-        children: [
-          { path: '/login', element: <LoginPage /> },
-          { path: '/register', element: <RegisterPage /> },
-        ],
-      },
+      // No landing page: '/' opens the login page, which sends a signed-in user on to Browse.
+      { path: '/', element: <Navigate to="/login" replace /> },
       {
         element: <RequireAuth />,
         children: [

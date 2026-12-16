@@ -1,6 +1,6 @@
 # Retrivo: API Documentation
 
-Status: documents the endpoints **implemented so far**: health, reference data, authentication, listings (with search and discovery), claims, activity feeds, admin listing moderation and admin user management. Every MVP endpoint in the PRD is built. Design background is in [ARCHITECTURE.md](./ARCHITECTURE.md).
+Status: documents the endpoints **as built**: health, reference data, authentication, listings (with search and discovery), claims, activity feeds, admin listing moderation and admin user management. Every MVP endpoint in the PRD is built. Design background is in [ARCHITECTURE.md](./ARCHITECTURE.md).
 
 Base path: `/api`. Locally the browser uses `http://localhost:5173/api` (Vite proxy); the API itself listens on `http://localhost:5000/api`.
 

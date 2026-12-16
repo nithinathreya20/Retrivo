@@ -2,9 +2,10 @@ import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useAuth } from '../auth/AuthContext.js';
 import { validateLogin } from '../lib/validation.js';
-import AuthCard from '../components/AuthCard.jsx';
 import TextField from '../components/TextField.jsx';
+import AuthLayout from '../components/AuthLayout.jsx';
 import Alert from '../components/Alert.jsx';
+import ApiStatusBadge from '../components/ApiStatusBadge.jsx';
 
 function messageFor(err) {
   if (err.code === 'RATE_LIMITED') return 'Too many attempts. Please try again later.';
@@ -41,17 +42,21 @@ export default function LoginPage() {
 
   const next = searchParams.get('next');
   return (
-    <AuthCard
+    <AuthLayout
       title="Log in"
+      subtitle="Welcome back. Log in to continue."
       footer={
         <>
-          New to Retrivo?{' '}
-          <Link
-            to={next ? `/register?next=${encodeURIComponent(next)}` : '/register'}
-            className="font-medium text-brand-600 hover:underline"
-          >
-            Create an account
-          </Link>
+          <p>
+            New to Retrivo?{' '}
+            <Link
+              to={next ? `/register?next=${encodeURIComponent(next)}` : '/register'}
+              className="font-medium text-brand-600 hover:underline"
+            >
+              Create an account
+            </Link>
+          </p>
+          {/* {import.meta.env.DEV && <ApiStatusBadge />} */}
         </>
       }
     >
@@ -77,11 +82,11 @@ export default function LoginPage() {
         <button
           type="submit"
           disabled={submitting}
-          className="w-full rounded-md bg-brand-600 px-4 py-2 font-medium text-white hover:bg-brand-700 disabled:opacity-60"
+          className="w-full rounded-md bg-brand-600 px-4 py-2.5 font-medium text-white shadow-sm hover:bg-brand-700 disabled:opacity-60"
         >
           {submitting ? 'Logging in…' : 'Log in'}
         </button>
       </form>
-    </AuthCard>
+    </AuthLayout>
   );
 }

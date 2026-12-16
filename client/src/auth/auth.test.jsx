@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { act, screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { api } from '../lib/api.js';
 import { jsonResponse, meAs, mockApi, renderApp, users, openAccountMenu } from '../test/utils.jsx';
@@ -107,11 +107,50 @@ describe('protected routes (FR-60)', () => {
 });
 
 describe('role-aware navigation', () => {
-  it('shows Log in and Register to visitors', async () => {
+  it('has no landing page: / opens the login page, or Browse when signed in', async () => {
     mockApi({ 'GET /api/auth/me': meAs(null) });
-    renderApp('/');
-    expect(await screen.findByRole('link', { name: 'Register' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Log out' })).not.toBeInTheDocument();
+    const { router, unmount } = renderApp('/');
+    await waitFor(() => expect(router.state.location.pathname).toBe('/login'));
+    unmount();
+
+    mockApi({ 'GET /api/auth/me': meAs(users.user) });
+    const signedIn = renderApp('/');
+    await waitFor(() => expect(signedIn.router.state.location.pathname).toBe('/browse'));
+  });
+
+  it('shows login and register full-page, without the app header and footer', async () => {
+    mockApi({ 'GET /api/auth/me': meAs(null) });
+    const { unmount } = renderApp('/login');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Log in' })).toBeInTheDocument();
+    expect(screen.queryByRole('banner')).not.toBeInTheDocument();
+    expect(screen.queryByRole('contentinfo')).not.toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: 'Main' })).not.toBeInTheDocument();
+    expect(screen.getByRole('main')).toContainElement(
+      screen.getByRole('button', { name: 'Log in' }),
+    );
+    expect(
+      within(screen.getByRole('complementary', { name: 'About Retrivo' })).getByRole('heading', {
+        name: /Lost something on campus/,
+      }),
+    ).toBeInTheDocument();
+    unmount();
+
+    renderApp('/register');
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Create your account' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('banner')).not.toBeInTheDocument();
+    expect(screen.queryByRole('contentinfo')).not.toBeInTheDocument();
+    // The form's own link leads to login.
+    expect(screen.getByRole('link', { name: 'Log in' })).toHaveAttribute('href', '/login');
+  });
+
+  it('shows Log in and Register in the header to visitors on other pages', async () => {
+    mockApi({ 'GET /api/auth/me': meAs(null) });
+    renderApp('/no-such-page');
+    const nav = await screen.findByRole('navigation', { name: 'Main' });
+    expect(await within(nav).findByRole('link', { name: 'Log in' })).toBeInTheDocument();
+    expect(within(nav).getByRole('link', { name: 'Register' })).toBeInTheDocument();
   });
 
   it('shows the Admin link only to admins', async () => {
@@ -254,8 +293,8 @@ describe('logout and ended sessions (FR-65, R-8)', () => {
     await openAccountMenu();
     await user.click(screen.getByRole('button', { name: 'Log out' }));
 
-    await waitFor(() => expect(router.state.location.pathname).toBe('/'));
-    expect(screen.getByRole('heading', { name: 'Lost it? Found it?' })).toBeInTheDocument();
+    await waitFor(() => expect(router.state.location.pathname).toBe('/login'));
+    expect(screen.getByRole('heading', { level: 1, name: 'Log in' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Log out' })).not.toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledWith(
       '/api/auth/logout',
@@ -285,7 +324,7 @@ describe('logout and ended sessions (FR-65, R-8)', () => {
 
     // Retrying once the server answers logs out normally.
     await user.click(screen.getByRole('button', { name: 'Log out' }));
-    await waitFor(() => expect(router.state.location.pathname).toBe('/'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/login'));
     expect(screen.queryByRole('button', { name: 'Log out' })).not.toBeInTheDocument();
   });
 
@@ -316,7 +355,7 @@ describe('logout and ended sessions (FR-65, R-8)', () => {
 
     await openAccountMenu();
     await user.click(screen.getByRole('button', { name: 'Log out' }));
-    await waitFor(() => expect(router.state.location.pathname).toBe('/'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/login'));
   });
 
   it('ends the session and explains why when any call returns ACCOUNT_SUSPENDED', async () => {

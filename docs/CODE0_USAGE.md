@@ -19,7 +19,7 @@ This file records development activities done with **Code0** (the Code-Zero agen
 
 **Asked:** find missing workflows, conflicting requirements, missing permissions, security issues, and features that threaten the 48-hour deadline.
 
-**What Code0 did:** read `PRD.md`, `USER_FLOWS.md`, `KNOWN_LIMITATIONS.md` and the AI log, and cross-checked them against each other. No code existed yet, so nothing was run.
+**What Code0 did:** read `PRD.md`, `USER_FLOWS.md` and `KNOWN_LIMITATIONS.md`, and cross-checked them against each other. No code existed yet, so nothing was run.
 
 **Findings.** The IDs are the ones PRD §5.1 refers to. **Bold** = high severity.
 
@@ -470,6 +470,6 @@ Not run: `npm audit`, a browser or screen-reader pass. SD-1 and CL-1 rely on the
 - Wrote and submitted a Code0 plan for all nine items, in six phases (A–F) with ten tasks. Each phase had its verification commands and named its privacy rules (no private fields in admin responses, no claimant identity in feeds, A4/A9). The developer then asked for prompts instead, so the plan was **not approved or executed**.
 - Wrote seven self-contained prompts for Claude Code: 0 (verify the uncommitted fixes), A (admin moderation), B (activity feeds), C (admin users), D (overview counts), E (field encryption), F (final docs). Each prompt names the PRD requirements, the transaction and privacy rules, the tests to write, and asks for real check results with no commit.
 
-**What Code0 did not do:** no application code, tests or docs other than this file. The features built from these prompts were implemented by **Claude Code**, not Code0, so their results are not recorded here (CLAUDE.md).
+**What Code0 did not do:** no application code, tests or docs other than this file. The features built from these prompts were implemented by **Claude Code**, not Code0, so their results are not recorded here.
 
 **Developer verification:** *Pending.*

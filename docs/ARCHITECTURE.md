@@ -43,7 +43,7 @@ Order in `createApp` (each request passes through these in turn):
 3. `express.json({ limit: '10kb' })`, then `cookie-parser`.
 4. `morgan` request logging (method, URL, status, time only; never bodies or cookies; off in tests).
 5. **Origin check** on `/api`: POST/PUT/PATCH/DELETE with an `Origin` header other than `CLIENT_ORIGIN` → 403 `BAD_ORIGIN`.
-6. Routers: `/api/health`, `/api/reference`, `/api/auth`, `/api/listings`, `/api/claims`, `/api/activity` and `/api/admin`. The listing, claim and activity routers put `requireAuth` on every route; the admin router puts `requireAuth` and `requireRole(ADMIN)` on every route. The full endpoint list is in §2.7.
+6. Routers: `/api/health`, `/api/reference`, `/api/auth`, `/api/listings`, `/api/claims`, `/api/activity`, `/api/notifications` and `/api/admin`. The listing, claim, activity and notification routers put `requireAuth` on every route; the admin router puts `requireAuth` and `requireRole(ADMIN)` on every route. The full endpoint list is in §2.7.
 7. `/api` 404 handler, then the **central error handler**.
 
 Express 5 forwards rejected promises from async handlers to the error handler, so controllers have no `try/catch`.
@@ -94,6 +94,7 @@ Express 5 forwards rejected promises from async handlers to the error handler, s
 | claims | `POST /api/claims/:id/approve`, `POST /api/claims/:id/reject` | The listing's creator |
 | claims | `POST /api/claims/:id/withdraw` | The claimant |
 | activity | `GET /api/activity/mine` | Signed in (entries where the user is actor or participant) |
+| notifications | `GET /api/notifications`, `POST /api/notifications/:section/seen` | Signed in (counts only, for the sections of the caller's role; any other section is 404) |
 | admin | `GET /api/admin/overview`, `GET /api/admin/listings`, `GET /api/admin/listings/:id`, `POST /api/admin/listings/:id/remove`, `GET /api/admin/activity`, `GET /api/admin/users`, `POST /api/admin/users/:id/suspend`, `POST /api/admin/users/:id/reinstate` | ADMIN |
 
 ## 3. Authentication and authorization
@@ -206,7 +207,7 @@ OPEN listing ──────────────────────�
 | Withdraw | The claimant | 404 |
 | My claims / Claims to review | The session user's own claims / claims on their own listings | (always scoped by the query) |
 
-Ownership is part of each query (`{ claimant: user }`, `{ listingOwner: user }`, `{ createdBy: user }`), as for listings. Admins are moderators only: they never see claim text and can't decide claims (A9). Their moderation views arrive with the admin phase.
+Ownership is part of each query (`{ claimant: user }`, `{ listingOwner: user }`, `{ createdBy: user }`), as for listings. Admins are moderators only: they never see claim text and can't decide claims (A9). Their moderation views (§5b) show claim statuses only.
 
 ### 5.3 Privacy boundaries
 
@@ -216,7 +217,7 @@ Ownership is part of each query (`{ claimant: user }`, `{ listingOwner: user }`,
 | Claim text (identifying details, additional info) | own claim | every claim on their listing | never | never |
 | Rejection note | own claim | yes | never | never |
 | Handover instructions | own **approved** claim while the listing is `CLAIMED`/`RECOVERED` | yes (they wrote them) | never | never |
-| Names and emails | the finder's, under the same condition | the **approved** claimant's, under the same condition | never | (admin phase: identities for moderation only) |
+| Names and emails | the finder's, under the same condition | the **approved** claimant's, under the same condition | never | names and emails of the people involved, for moderation only (§5b) |
 
 Enforced in layers, as for listings: the private claim fields are `select: false`; only claim-scoped service functions select them; the claimant and creator serializers are separate allowlists, and neither includes a user id; contacts are loaded only when `canSeeContacts(listing, claim)` is true; activity entries hold ids, the public title and a fixed cause code, never text. Claim text travels only in POST bodies and JSON responses, never in URLs, so it can't end up in request logs or browser history. Why claim text is access-controlled plaintext rather than hashed: [DATABASE.md §3](./DATABASE.md#3-public-and-private-data).
 
@@ -269,13 +270,16 @@ If step 2 or 3 matches nothing, the service throws 409 and MongoDB discards ever
 | `src/lib/claims.js` | Claim status labels and client-side checks for the claim, approve and reject forms |
 | `src/lib/useSearchParamsUpdater.js` | Browse's single writer for the URL query string: each update builds on the previous one even before a re-render |
 | `src/lib/useFocusOnMount.js` | Moves keyboard focus into a confirmation or form that replaces the button that opened it |
-| `src/lib/useApiQuery.js` | GET with loading/ready/error state; `useListing`, `usePrivateDetails` and `useReference` build on it |
+| `src/lib/useApiQuery.js` | GET with loading/ready/error state; `useListing` and `usePrivateDetails` build on it |
+| `src/lib/useReference.js` | `GET /api/reference`, fetched once per page load and shared by every form |
+| `src/lib/useDebouncedParam.js` | A text input bound to one URL query parameter, written to the URL 400 ms after typing stops (Browse and admin search) |
+| `src/lib/useNotifications.js` | Header badge counts: refreshed on navigation and every 10 s while the tab is visible; opening a section's page marks it seen |
 | `src/auth/AuthContext.js`, `AuthProvider.jsx` | Session state and `login`, `register`, `logout` |
 | `src/auth/guards.jsx` | `RequireAuth` (optionally with `roles`) and `PublicOnly` route guards |
 | `src/routes.jsx` | Route table, shared by the browser router and tests |
-| `src/components/` | `Layout` (role-aware nav), `TextField` (input/textarea/select), `Alert`, `Spinner`, `AuthCard`, `ListingForm`, `ListingCard`, `Badges` (listing and claim status), `Pagination`, `ErrorState`, `ConfirmPanel`, `ClaimForm`, `MyClaimPanel`, `ClaimReview`, `HandoverDetails`, `ActivityList` |
+| `src/components/` | `Layout` (role-aware nav), `AccountMenu` (the user's own pages and Log out behind one button), `NewBadge` (red dot for a section with something new), `ApiStatusBadge` (dev-only API status line), `TextField` (input/textarea/select), `Alert`, `Spinner`, `AuthLayout` (full-page login/register, without header and footer), `ListingForm`, `ListingCard`, `Badges` (listing and claim status), `Pagination`, `ErrorState`, `ConfirmPanel`, `ClaimForm`, `MyClaimPanel`, `ClaimReview`, `HandoverDetails`, `ActivityList` |
 | `src/lib/activity.js`, `src/lib/admin.js` | Activity labels written from the viewer's side; admin API calls and the removal/suspension reason check |
-| `src/pages/` | Landing, Login, Register, Browse, Report (`/listings/new`), Listing detail (with the owner's timeline), Edit listing, My listings, My claims (`/me/claims`), Claims to review (`/me/reviews`), My activity (`/me/activity`), Admin (`/admin`: overview counts and Listings, Activity and Users tabs), Admin listing (`/admin/listings/:id`), 404 |
+| `src/pages/` | Login (with what Retrivo is, and the dev-only API status line), Register, Browse, Report (`/listings/new`), Listing detail (with the owner's timeline), Edit listing, My listings, My claims (`/me/claims`), Claims to review (`/me/reviews`), My activity (`/me/activity`), Admin (`/admin`: overview counts and Listings, Activity and Users tabs), Admin listing (`/admin/listings/:id`), 404 |
 
 ### 6.2 Session lifecycle
 

@@ -2,7 +2,7 @@
 
 A privacy-first campus lost-and-found platform. Students report lost and found items, and owners claim found items by describing details only the real owner would know. The finder checks those details against private information they recorded and approves or rejects the claim.
 
-> **Status:** MVP complete for local use (no deployment). Every Must in the [PRD](docs/PRD.md) is implemented: accounts, listings with search and filters, private claims with atomic approval, activity feeds, and admin moderation (listing removal, user suspension, overview counts). 290 server and 126 client tests pass ([docs/TESTING.md](docs/TESTING.md)). Not in the repo: an automated browser end-to-end test. Checklist: [docs/PROGRESS.md](docs/PROGRESS.md); trade-offs: [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md).
+> **Status:** MVP complete for local use (no deployment). Every Must in the [PRD](docs/PRD.md) is implemented: accounts, listings with search and filters, private claims with atomic approval, activity feeds, and admin moderation (listing removal, user suspension, overview counts). 296 server tests (16 files) and 135 client tests (8 files) pass ([docs/TESTING.md](docs/TESTING.md)). Not in the repo: an automated browser end-to-end test. Trade-offs: [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md).
 
 ## Documentation
 
@@ -12,7 +12,6 @@ A privacy-first campus lost-and-found platform. Students report lost and found i
 - [Architecture](docs/ARCHITECTURE.md)
 - [API documentation](docs/API_DOCUMENTATION.md)
 - [Database](docs/DATABASE.md)
-- [Progress checklist](docs/PROGRESS.md)
 - [Testing](docs/TESTING.md)
 - [Code0 usage](docs/CODE0_USAGE.md): the independent Code0 reviews of this project
 
@@ -71,6 +70,8 @@ npm run dev                          # API on :5000, client on http://localhost:
 ```
 
 Every variable is described in [server/.env.example](server/.env.example).
+
+The Vite dev server proxies `/api` to `http://localhost:5000`. If you change `PORT` in `server/.env`, point the proxy at it when starting the client, e.g. `VITE_API_PROXY_TARGET=http://localhost:5050 npm run dev`.
 
 ### Creating the admin account
 
@@ -143,40 +144,42 @@ The server checks its environment on startup and exits with a list of problems i
 
 All endpoints are under `/api` and return `{ data }` or `{ error: { code, message } }`. Full request and response details: [docs/API_DOCUMENTATION.md](docs/API_DOCUMENTATION.md).
 
-| Method | Path                         | Access              | Purpose                                               |
-| ------ | ---------------------------- | ------------------- | ----------------------------------------------------- |
-| GET    | `/health`                    | Anyone              | API and database status                               |
-| GET    | `/reference`                 | Anyone              | Categories and location suggestions                   |
-| POST   | `/auth/register`             | Anyone              | Create a USER account and sign in                     |
-| POST   | `/auth/login`                | Anyone              | Sign in (sets the HTTP-only cookie)                   |
-| POST   | `/auth/logout`               | Anyone              | Clear the cookie                                      |
-| GET    | `/auth/me`                   | Signed in           | Current user                                          |
-| GET    | `/listings`                  | Signed in           | Browse: search, filters, sort, pages                  |
-| POST   | `/listings`                  | USER                | Report a LOST or FOUND item                           |
-| GET    | `/listings/mine`             | Signed in           | My listings                                           |
-| GET    | `/listings/:id`              | Signed in           | Public listing detail                                 |
-| GET    | `/listings/:id/private`      | Creator             | Private identifying details                           |
-| PATCH  | `/listings/:id`              | Creator             | Edit (locked once claimed)                            |
-| POST   | `/listings/:id/close`        | Creator             | Close; cancels pending claims                         |
-| POST   | `/listings/:id/recover`      | Creator             | Mark recovered (LOST: from Open; FOUND: once claimed) |
-| GET    | `/listings/:id/activity`     | Creator             | Listing timeline                                      |
-| GET    | `/listings/:id/claims`       | Creator             | Claims beside the private details                     |
-| POST   | `/listings/:id/claims`       | USER, not creator   | Claim a FOUND listing                                 |
-| GET    | `/claims/mine`               | Signed in           | My claims                                             |
-| GET    | `/claims/to-review`          | Signed in           | Pending claims on my listings                         |
-| GET    | `/claims/:id`                | Claimant or creator | One claim                                             |
-| POST   | `/claims/:id/approve`        | Creator             | Approve (atomic; rejects the others)                  |
-| POST   | `/claims/:id/reject`         | Creator             | Reject with an optional note                          |
-| POST   | `/claims/:id/withdraw`       | Claimant            | Withdraw a pending claim                              |
-| GET    | `/activity/mine`             | Signed in           | My activity                                           |
-| GET    | `/admin/overview`            | ADMIN               | Listing and claim counts by status                    |
-| GET    | `/admin/listings`            | ADMIN               | All listings, any status                              |
-| GET    | `/admin/listings/:id`        | ADMIN               | Listing, people involved, claim statuses              |
-| POST   | `/admin/listings/:id/remove` | ADMIN               | Remove with a reason                                  |
-| GET    | `/admin/activity`            | ADMIN               | Platform activity                                     |
-| GET    | `/admin/users`               | ADMIN               | Search users                                          |
-| POST   | `/admin/users/:id/suspend`   | ADMIN               | Suspend with a reason                                 |
-| POST   | `/admin/users/:id/reinstate` | ADMIN               | Reinstate                                             |
+| Method | Path                           | Access              | Purpose                                               |
+| ------ | ------------------------------ | ------------------- | ----------------------------------------------------- |
+| GET    | `/health`                      | Anyone              | API and database status                               |
+| GET    | `/reference`                   | Anyone              | Categories and location suggestions                   |
+| POST   | `/auth/register`               | Anyone              | Create a USER account and sign in                     |
+| POST   | `/auth/login`                  | Anyone              | Sign in (sets the HTTP-only cookie)                   |
+| POST   | `/auth/logout`                 | Anyone              | Clear the cookie                                      |
+| GET    | `/auth/me`                     | Signed in           | Current user                                          |
+| GET    | `/listings`                    | Signed in           | Browse: search, filters, sort, pages                  |
+| POST   | `/listings`                    | USER                | Report a LOST or FOUND item                           |
+| GET    | `/listings/mine`               | Signed in           | My listings                                           |
+| GET    | `/listings/:id`                | Signed in           | Public listing detail                                 |
+| GET    | `/listings/:id/private`        | Creator             | Private identifying details                           |
+| PATCH  | `/listings/:id`                | Creator             | Edit (locked once claimed)                            |
+| POST   | `/listings/:id/close`          | Creator             | Close; cancels pending claims                         |
+| POST   | `/listings/:id/recover`        | Creator             | Mark recovered (LOST: from Open; FOUND: once claimed) |
+| GET    | `/listings/:id/activity`       | Creator             | Listing timeline                                      |
+| GET    | `/listings/:id/claims`         | Creator             | Claims beside the private details                     |
+| POST   | `/listings/:id/claims`         | USER, not creator   | Claim a FOUND listing                                 |
+| GET    | `/claims/mine`                 | Signed in           | My claims                                             |
+| GET    | `/claims/to-review`            | Signed in           | Pending claims on my listings                         |
+| GET    | `/claims/:id`                  | Claimant or creator | One claim                                             |
+| POST   | `/claims/:id/approve`          | Creator             | Approve (atomic; rejects the others)                  |
+| POST   | `/claims/:id/reject`           | Creator             | Reject with an optional note                          |
+| POST   | `/claims/:id/withdraw`         | Claimant            | Withdraw a pending claim                              |
+| GET    | `/activity/mine`               | Signed in           | My activity                                           |
+| GET    | `/notifications`               | Signed in           | Header badge counts (new items per section)           |
+| POST   | `/notifications/:section/seen` | Signed in           | Mark a section as seen                                |
+| GET    | `/admin/overview`              | ADMIN               | Listing and claim counts by status                    |
+| GET    | `/admin/listings`              | ADMIN               | All listings, any status                              |
+| GET    | `/admin/listings/:id`          | ADMIN               | Listing, people involved, claim statuses              |
+| POST   | `/admin/listings/:id/remove`   | ADMIN               | Remove with a reason                                  |
+| GET    | `/admin/activity`              | ADMIN               | Platform activity                                     |
+| GET    | `/admin/users`                 | ADMIN               | Search users                                          |
+| POST   | `/admin/users/:id/suspend`     | ADMIN               | Suspend with a reason                                 |
+| POST   | `/admin/users/:id/reinstate`   | ADMIN               | Reinstate                                             |
 
 ## Scripts (run from the repo root)
 
