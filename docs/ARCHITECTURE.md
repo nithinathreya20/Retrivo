@@ -1,6 +1,6 @@
 # Retrivo: Architecture
 
-Status: describes the code as implemented so far: scaffold, authentication, reference data, listings, search and discovery, and **claims**. Activity feeds and admin features are planned. Collections and indexes are in [DATABASE.md](./DATABASE.md). Planned parts are marked as planned. Requirement IDs refer to [PRD.md](./PRD.md); endpoint details are in [API_DOCUMENTATION.md](./API_DOCUMENTATION.md).
+Status: describes the code as built on 2026-12-16: scaffold, authentication, reference data, listings, search and discovery, claims, activity feeds and admin moderation. Collections and indexes are in [DATABASE.md](./DATABASE.md). Requirement IDs refer to [PRD.md](./PRD.md); request and response details for every endpoint are in [API_DOCUMENTATION.md](./API_DOCUMENTATION.md).
 
 ---
 
@@ -21,13 +21,13 @@ Browser ──► Vite dev server (localhost:5173) ──/api proxy──► Exp
 
 | Layer | Folder | Responsibility | Example |
 |---|---|---|---|
-| Routes | `src/routes/` | URL + method → middleware chain → controller | `auth.routes.js`, `listing.routes.js`, `claim.routes.js` |
+| Routes | `src/routes/` | URL + method → middleware chain → controller | `auth.routes.js`, `listing.routes.js`, `claim.routes.js`, `activity.routes.js`, `admin.routes.js` |
 | Middleware | `src/middleware/` | Cross-cutting checks: auth, validation, origin, rate limits, errors | `auth.js`, `validate.js` |
 | Validators | `src/validators/` | Zod schemas for request bodies and query strings | `auth.schemas.js`, `listing.schemas.js`, `claim.schemas.js` |
 | Controllers | `src/controllers/` | Read validated input, call a service, set cookies, send `{ data }` | `auth.controller.js` |
-| Services | `src/services/` | Business rules and all database access; no `req`/`res` | `auth.service.js`, `listing.service.js`, `claim.service.js`, `activity.service.js` |
+| Services | `src/services/` | Business rules and all database access; no `req`/`res` | `auth.service.js`, `listing.service.js`, `claim.service.js`, `activity.service.js`, `admin.service.js`, `demoSeed.service.js` |
 | Models | `src/models/` | Mongoose schemas and indexes | `User.js`, `Listing.js`, `Claim.js`, `ActivityLog.js` |
-| Serializers | `src/serializers/` | Explicit allowlists of fields that may leave the API | `user.serializer.js`, `listing.serializer.js`, `claim.serializer.js` |
+| Serializers | `src/serializers/` | Explicit allowlists of fields that may leave the API | `user.serializer.js`, `listing.serializer.js`, `claim.serializer.js`, `activity.serializer.js`, `admin.serializer.js` |
 | Config | `src/config/` | Environment validation; reference data | `env.js`, `referenceData.js` |
 | DB | `src/db/` | Connection, replica-set check, `withTransaction` | `transaction.js` |
 | Utils | `src/utils/` | `AppError`, auth cookie and JWT helpers, ObjectId check | `authCookie.js`, `objectId.js` |
@@ -43,7 +43,7 @@ Order in `createApp` (each request passes through these in turn):
 3. `express.json({ limit: '10kb' })`, then `cookie-parser`.
 4. `morgan` request logging (method, URL, status, time only; never bodies or cookies; off in tests).
 5. **Origin check** on `/api`: POST/PUT/PATCH/DELETE with an `Origin` header other than `CLIENT_ORIGIN` → 403 `BAD_ORIGIN`.
-6. Routers: `/api/health`, `/api/reference`, `/api/auth`, `/api/listings` and `/api/claims` (every listing and claim route behind `requireAuth`).
+6. Routers: `/api/health`, `/api/reference`, `/api/auth`, `/api/listings`, `/api/claims`, `/api/activity` and `/api/admin`. The listing, claim and activity routers put `requireAuth` on every route; the admin router puts `requireAuth` and `requireRole(ADMIN)` on every route. The full endpoint list is in §2.7.
 7. `/api` 404 handler, then the **central error handler**.
 
 Express 5 forwards rejected promises from async handlers to the error handler, so controllers have no `try/catch`.
@@ -73,6 +73,28 @@ Express 5 forwards rejected promises from async handlers to the error handler, s
 ### 2.6 Reference data
 
 `src/config/referenceData.js` holds the 10 item categories (PRD §6) and an optional list of campus location suggestions, which ships **empty** so no institution's places are invented. `GET /api/reference` serves both. Location remains free text. There are no CRUD endpoints for reference data: edit the file and restart.
+
+### 2.7 Endpoint map
+
+"Signed in" means `requireAuth`: a valid cookie for an existing, non-suspended account, reloaded on every request. Ownership and claim-party checks happen in the service, and answer 404 so outsiders can't tell whether a resource exists.
+
+| Router | Endpoint | Who may call it |
+|---|---|---|
+| health | `GET /api/health` | Anyone |
+| reference | `GET /api/reference` | Anyone |
+| auth | `POST /api/auth/register`, `POST /api/auth/login` | Anyone (rate-limited per IP) |
+| auth | `POST /api/auth/logout` | Anyone |
+| auth | `GET /api/auth/me` | Signed in |
+| listings | `GET /api/listings`, `GET /api/listings/mine`, `GET /api/listings/:id` | Signed in |
+| listings | `POST /api/listings` | Signed-in USER (admins 403) |
+| listings | `GET /api/listings/:id/private`, `PATCH /api/listings/:id`, `POST /api/listings/:id/close`, `POST /api/listings/:id/recover`, `GET /api/listings/:id/activity`, `GET /api/listings/:id/claims` | The listing's creator |
+| listings | `POST /api/listings/:id/claims` | Signed-in USER, not the creator |
+| claims | `GET /api/claims/mine`, `GET /api/claims/to-review` | Signed in (own data only) |
+| claims | `GET /api/claims/:id` | The claimant or the listing's creator |
+| claims | `POST /api/claims/:id/approve`, `POST /api/claims/:id/reject` | The listing's creator |
+| claims | `POST /api/claims/:id/withdraw` | The claimant |
+| activity | `GET /api/activity/mine` | Signed in (entries where the user is actor or participant) |
+| admin | `GET /api/admin/overview`, `GET /api/admin/listings`, `GET /api/admin/listings/:id`, `POST /api/admin/listings/:id/remove`, `GET /api/admin/activity`, `GET /api/admin/users`, `POST /api/admin/users/:id/suspend`, `POST /api/admin/users/:id/reinstate` | ADMIN |
 
 ## 3. Authentication and authorization
 
@@ -221,6 +243,20 @@ If step 2 or 3 matches nothing, the service throws 409 and MongoDB discards ever
 - Closing a listing cancels its pending claims; an approved claim stays `APPROVED` (R-3), but its claimant no longer sees the handover details or the finder's contact (R-10).
 - A suspended claimant's claim can't be approved; it stays pending and the finder can reject it (R-11).
 
+## 5a. Activity feeds
+
+- `recordActivity` writes one append-only `ActivityLog` entry inside the same transaction as the change it describes (create, edit, close, recover, claim submit/approve/reject/withdraw/cancel, removal, suspension, reinstatement). If the entry can't be written, the change rolls back.
+- **My activity** (`GET /api/activity/mine`) returns entries where the user is the actor or a participant. **Listing timeline** (`GET /api/listings/:id/activity`) returns a listing's entries to its creator only; everyone else, admins included, gets 404.
+- Both use one serializer (`activity.serializer.js`) that sends only `id`, `action`, `createdAt`, `listing {id, title, type}`, `cause`, `changedFields` and `isMine`. No other person's id, name or email leaves it, so a finder can't learn who claimed before approving (A4). A changed-field name such as `privateDetails` is sent as "private details".
+
+## 5b. Admin moderation
+
+- **Separation from verification data (A9).** The admin serializer (`admin.serializer.js`) is an explicit allowlist. Admin responses show listings' public fields and statuses, creators' and claimants' names and emails, and claim statuses, never private details, claim text, handover instructions or rejection notes. A test walks every admin response recursively for those field names.
+- **Removal** (`POST /api/admin/listings/:id/remove`, reason required) runs in one transaction: a conditional update to `REMOVED` from any other status (409 if already removed), pending claims cancelled with cause `LISTING_REMOVED`, and an activity entry for the creator. Approved claims stay `APPROVED`; their handover details stop showing.
+- **Suspension and reinstatement** check, in order: the admin themselves (400), a missing user (404), another admin (403). Then one transaction makes a conditional `ACTIVE ↔ SUSPENDED` update (409 otherwise), sets `creatorSuspended` on all the user's listings so Browse hides their Open ones, and writes the activity entry. No listing or claim status changes (FR-57). `requireAuth` reloads the user, so a suspended user's next request gets 403 `ACCOUNT_SUSPENDED`.
+- **Overview** (`GET /api/admin/overview`) counts listings and claims by status with one `$group` each, filling in zeros.
+- Admins never report items or submit claims (R-2): those routes answer 403 to them.
+
 ## 6. Client
 
 ### 6.1 Structure
@@ -237,8 +273,9 @@ If step 2 or 3 matches nothing, the service throws 409 and MongoDB discards ever
 | `src/auth/AuthContext.js`, `AuthProvider.jsx` | Session state and `login`, `register`, `logout` |
 | `src/auth/guards.jsx` | `RequireAuth` (optionally with `roles`) and `PublicOnly` route guards |
 | `src/routes.jsx` | Route table, shared by the browser router and tests |
-| `src/components/` | `Layout` (role-aware nav), `TextField` (input/textarea/select), `Alert`, `Spinner`, `AuthCard`, `ListingForm`, `ListingCard`, `Badges` (listing and claim status), `Pagination`, `ErrorState`, `ConfirmPanel`, `ClaimForm`, `MyClaimPanel`, `ClaimReview`, `HandoverDetails` |
-| `src/pages/` | Landing, Login, Register, Browse, Report (`/listings/new`), Listing detail, Edit listing, My listings, My claims (`/me/claims`), Claims to review (`/me/reviews`), Admin (placeholder), 404 |
+| `src/components/` | `Layout` (role-aware nav), `TextField` (input/textarea/select), `Alert`, `Spinner`, `AuthCard`, `ListingForm`, `ListingCard`, `Badges` (listing and claim status), `Pagination`, `ErrorState`, `ConfirmPanel`, `ClaimForm`, `MyClaimPanel`, `ClaimReview`, `HandoverDetails`, `ActivityList` |
+| `src/lib/activity.js`, `src/lib/admin.js` | Activity labels written from the viewer's side; admin API calls and the removal/suspension reason check |
+| `src/pages/` | Landing, Login, Register, Browse, Report (`/listings/new`), Listing detail (with the owner's timeline), Edit listing, My listings, My claims (`/me/claims`), Claims to review (`/me/reviews`), My activity (`/me/activity`), Admin (`/admin`: overview counts and Listings, Activity and Users tabs), Admin listing (`/admin/listings/:id`), 404 |
 
 ### 6.2 Session lifecycle
 
@@ -282,13 +319,4 @@ Route guards and hidden nav links only shape navigation. Every permission is enf
 
 ## 7. Testing
 
-The full test inventory, the latest results, the browser end-to-end run and the manual checks still needed are in [TESTING.md](./TESTING.md).
-
-| Suite | Tools | What it covers |
-|---|---|---|
-| `server/tests/*.test.js` | Vitest, Supertest, `MongoMemoryReplSet` | Env validation, replica-set check, app security headers/CORS/errors, full auth API (register, login, logout, me, tokens, suspension, roles, origin check, rate limit), admin seed, listings (create/validation, mass assignment, privacy of every response, private endpoint access, ownership, filters, pagination, NoSQL-style query input, state transitions, simultaneous closes, create rate limit), search and discovery against a fixed data set (`search.test.js`: title/description/location keyword, case and partial matching, private details never matched, every filter alone and combined, date range, both sorts and the `_id` tie-break, page metadata, every invalid parameter), claims (`claims.test.js`: submit rules and mass assignment, one claim per user, the 10-pending cap, rate limits, who may read or decide each claim, privacy of every claim, listing and activity response, contact reveal and its end on close, approve/reject/withdraw, edit lock, cancel on close, **simultaneous** approvals, approve-vs-close, approve-vs-reject, simultaneous claims against the cap, **rollback** when a step or the audit insert fails, append-only activity log) |
-| `client/src/**/*.test.{js,jsx}` | Vitest, jsdom, React Testing Library, mocked `fetch` | Session restore and loading state, protected and role-restricted routes, nav by role, login/register validation and server errors, safe `next`, logout, session-ending error codes, Browse filters in the URL, debounced search (one request per word), page reset, inputs following the URL, date range, outdated responses ignored, server field messages, past-the-end and invalid pages, pagination, error/empty states, report form validation and payload, private details only for the owner, edit diff, close flow, nav by role, claim form validation and body (never the URL), one request per double click, claimant panel and withdraw confirmation, review panel with private details beside each claim, approve validation, warning and disabled buttons, server 409 shown, reject with note, edit lock, My claims, Claims to review, pending counts |
-
-Several tests were checked by breaking the code on purpose and confirming they fail: for claims, removing the listing `OPEN` condition, the claim `PENDING` condition, the competitor rejection, the claimant/creator check, the contact condition, the edit lock, the close cancellation, and the client's double-submit guards and validation. Each made at least one test fail.
-
-Each server test file starts its own in-memory one-member replica set and clears collections after each test; it never touches the developer's database. `npm test` at the root runs both suites.
+Suites, per-file coverage, the latest results and the checks still done by hand are in [TESTING.md](./TESTING.md). In short: server tests (Vitest, Supertest) drive the real Express app against an in-memory one-member replica set, so transactions behave as in development, and never touch the developer's database; client tests (Vitest, jsdom, React Testing Library) render the real route table with a mocked `fetch`. `npm test` at the root runs both.

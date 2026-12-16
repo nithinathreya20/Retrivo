@@ -1,6 +1,6 @@
 # Retrivo: Testing
 
-Status as of 2026-12-16, after the integration and QA pass ("Phase 5") and the fixes from Code0's final review. Every number below comes from an actual run. Requirement IDs refer to [PRD.md](./PRD.md); limitation IDs to [KNOWN_LIMITATIONS.md](./KNOWN_LIMITATIONS.md).
+Status as of 2026-12-16, after the integration and QA pass ("Phase 5"), the fixes from Code0's final review, activity feeds and admin moderation. Every number below comes from an actual run. Requirement IDs refer to [PRD.md](./PRD.md); limitation IDs to [KNOWN_LIMITATIONS.md](./KNOWN_LIMITATIONS.md).
 
 ## 1. How to run
 
@@ -19,12 +19,12 @@ The server tests start their own in-memory MongoDB replica set (`mongodb-memory-
 
 | Check | Result |
 |---|---|
-| Server tests | **253 passed**, 13 files |
-| Client tests | **102 passed**, 5 files |
+| Server tests | **290 passed**, 15 files |
+| Client tests | **126 passed**, 7 files |
 | ESLint | clean |
 | Prettier | clean |
-| Client build | succeeds (JS 378 kB, 114 kB gzipped) |
-| Browser end-to-end run (§4) | **45 of 45 checks passed**, in three consecutive runs after the last fix (2026-12-15; not repeated after the 2026-12-16 fixes) |
+| Client build | succeeds |
+| Browser end-to-end run (§4) | **45 of 45 checks passed**, in three consecutive runs after the last fix (2026-12-15; not repeated since, so it doesn't cover the 2026-12-16 fixes, activity feeds or admin pages) |
 
 ## 3. Automated suites
 
@@ -45,7 +45,9 @@ Vitest and Supertest drive the real Express app against a one-member in-memory r
 | `workflow.test.js` | **The whole journey over HTTP with real cookies**: register, logout and log in again, report FOUND, a second user discovers it with search and filters, two users claim, the finder compares, approves one, everyone's view updates, a late claim and a second approval are refused, recover. Also LOST create, edit, close and My listings, and refusal of missing, forged and cross-origin sessions |
 | `outage.test.js` | **A real outage**: the database is stopped while the API keeps running. Health answers 503; authenticated reads, Browse and login answer 503 `SERVICE_UNAVAILABLE` with a plain message and no host, port or driver text; each failure is logged as one line |
 | `indexes.test.js` | Startup refuses to run when a unique index can't be built (CL-1); My listings and the default Browse are answered from their indexes without an in-memory sort (SD-2, SD-3) |
-| `demoSeed.test.js` | The demo data script: three USER accounts with hashed passwords, six listings, a pending and an approved claim; campus domain; refuses to run twice or with a weak password |
+| `demoSeed.test.js` | The demo data script: five accounts (one admin moderator, one suspended user) with hashed passwords, seven listings including a removed one, a pending and an approved claim; campus domain; refuses to run twice or with a weak password |
+| `activity.test.js` | My activity and the listing timeline: only entries the user is involved in, no claimant identity before approval, no private field names or claim text, ordering and paging, timeline for the creator only |
+| `admin.test.js` | Every admin route: 401 signed out, 403 for a USER; all statuses listed; a recursive check that no admin response contains private fields; removal cancels pending claims, hides from Browse, keeps approved claims, 409 twice, rolls back, races approval; user search, suspend/reinstate check order, 409s, session and login blocked then restored, Browse hiding, approval blocked, rollback; overview counts with zeros |
 | `production.test.js` | `NODE_ENV=production`: cookie `HttpOnly`, `SameSite=Lax` and `Secure`, cleared with the same flags; only the configured origin allowed; unexpected errors hidden behind "Something went wrong"; helmet headers (HSTS, CSP, frame options) |
 
 ### 3.2 Client (`client/src/**/*.test.*`)
@@ -58,6 +60,8 @@ Vitest, jsdom and React Testing Library render the real route table inside the r
 | `auth/auth.test.jsx` | Session restore and its loading state, **server unreachable or 503 at startup shows a retry instead of signing out** (AU-7), protected and role-only routes, nav by role, login and register errors, safe `next`, logout success and failure, session-ending error codes |
 | `pages/listings.test.jsx` | Browse filters in the URL, debounced search, **Clear filters during the debounce** (SD-4), page reset, outdated responses ignored, date range, past-the-end and invalid pages, report form, private details only for the owner, edit diff, **edit page locked once claimed** (CL-2), close |
 | `pages/claims.test.jsx` | Claim form validation and body (never the URL), one request per double click, own-claim panel and withdraw, review panel next to the private details, approve and reject confirmations, server 409, edit lock, My claims, Claims to review |
+| `pages/activity.test.jsx` | My activity in the nav for USERs only, entries linking to their listing, empty, error with retry, paging; the owner's timeline on the listing page |
+| `pages/admin.test.jsx` | Admin tabs; Listings filters in the URL; listing detail with claim statuses and no claim text; removal with a required reason in one request, 409 shown, 404 page; not available to a USER; Activity tab; Users search, suspend with a reason and reinstate; overview counts |
 | `pages/integration.test.jsx` | Added in the QA pass: `#claims` deep link focuses the claims; focus moves into each confirmation and the claim form; Lost/Found arrow keys; skip link; double click on Report and Log in sends one request; **session expiring mid-use** goes to login with a notice and `next`; **network failure** shows a message and retry; **503** shows the server's message without logging out; health 503 in the dev check; **two filters changed in the same render both kept** |
 
 ### 3.3 Checking that the tests can fail
@@ -104,6 +108,6 @@ The API log from the run contained none of the private texts or passwords.
 
 - **Screen reader.** Focus order and ARIA were checked in code and in the browser, but not with NVDA, VoiceOver or Orca.
 - **Real mobile devices and other browsers.** Mobile layouts were checked with Chrome's mobile emulation at 390 px. Firefox and Safari, and real phones, were not tested.
-- **The admin pages.** They don't exist yet (admin phase).
+- **The admin and activity pages in a browser.** They are covered only by the client tests above; the headless-Chrome run (§4) predates them.
 - **Session expiry by time.** Expired tokens are covered by server tests (`auth.test.js`) and the client's reaction to a 401 by client and browser tests; nobody waited out a real `JWT_EXPIRES_IN`.
 - **An outage in the browser.** Outage behaviour is covered against a real stopped database in `outage.test.js` and in client tests; the user's local MongoDB was not stopped to watch it in a browser.

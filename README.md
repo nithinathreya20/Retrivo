@@ -2,7 +2,7 @@
 
 A privacy-first campus lost-and-found platform. Students report lost and found items, and owners claim found items by describing details only the real owner would know. The finder checks those details against private information they recorded and approves or rejects the claim.
 
-> **Status:** in development. Phase 0 (scaffold), Phase 1 (authentication and reference data), Phase 2 (listings: report, browse, search, detail, edit, close, recover), search and discovery improvements (date range, debounced search, measured indexes) and **claims** (submit, review next to the private details, atomic approval, reject, withdraw, contact reveal, My claims, Claims to review) are implemented, followed by an integration, QA and UI polish pass (see [docs/TESTING.md](docs/TESTING.md)). Activity feeds (My activity, listing timelines) and admin moderation (all listings, removal, platform activity, user suspension and reinstatement) are implemented. See [docs/PROGRESS.md](docs/PROGRESS.md) for the checklist and [docs/PRD.md](docs/PRD.md) for the planned scope.
+> **Status:** MVP complete for local use (no deployment). Every Must in the [PRD](docs/PRD.md) is implemented: accounts, listings with search and filters, private claims with atomic approval, activity feeds, and admin moderation (listing removal, user suspension, overview counts). 290 server and 126 client tests pass ([docs/TESTING.md](docs/TESTING.md)). Not in the repo: an automated browser end-to-end test. Checklist: [docs/PROGRESS.md](docs/PROGRESS.md); trade-offs: [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md).
 
 ## Documentation
 
@@ -120,6 +120,45 @@ MONGODB_URI=mongodb://127.0.0.1:27017/retrivo?directConnection=true
 `directConnection=true` talks to that one member directly instead of discovering the set through the host names in its config. `/retrivo` is the database name; without it MongoDB uses `test`. If the server prints "MongoDB is running as a standalone server", the replica set step was skipped. Tests don't use this database: they start their own in-memory replica set.
 
 The server checks its environment on startup and exits with a list of problems if anything is missing or invalid.
+
+## API summary
+
+All endpoints are under `/api` and return `{ data }` or `{ error: { code, message } }`. Full request and response details: [docs/API_DOCUMENTATION.md](docs/API_DOCUMENTATION.md).
+
+| Method | Path                         | Access              | Purpose                                               |
+| ------ | ---------------------------- | ------------------- | ----------------------------------------------------- |
+| GET    | `/health`                    | Anyone              | API and database status                               |
+| GET    | `/reference`                 | Anyone              | Categories and location suggestions                   |
+| POST   | `/auth/register`             | Anyone              | Create a USER account and sign in                     |
+| POST   | `/auth/login`                | Anyone              | Sign in (sets the HTTP-only cookie)                   |
+| POST   | `/auth/logout`               | Anyone              | Clear the cookie                                      |
+| GET    | `/auth/me`                   | Signed in           | Current user                                          |
+| GET    | `/listings`                  | Signed in           | Browse: search, filters, sort, pages                  |
+| POST   | `/listings`                  | USER                | Report a LOST or FOUND item                           |
+| GET    | `/listings/mine`             | Signed in           | My listings                                           |
+| GET    | `/listings/:id`              | Signed in           | Public listing detail                                 |
+| GET    | `/listings/:id/private`      | Creator             | Private identifying details                           |
+| PATCH  | `/listings/:id`              | Creator             | Edit (locked once claimed)                            |
+| POST   | `/listings/:id/close`        | Creator             | Close; cancels pending claims                         |
+| POST   | `/listings/:id/recover`      | Creator             | Mark recovered (LOST: from Open; FOUND: once claimed) |
+| GET    | `/listings/:id/activity`     | Creator             | Listing timeline                                      |
+| GET    | `/listings/:id/claims`       | Creator             | Claims beside the private details                     |
+| POST   | `/listings/:id/claims`       | USER, not creator   | Claim a FOUND listing                                 |
+| GET    | `/claims/mine`               | Signed in           | My claims                                             |
+| GET    | `/claims/to-review`          | Signed in           | Pending claims on my listings                         |
+| GET    | `/claims/:id`                | Claimant or creator | One claim                                             |
+| POST   | `/claims/:id/approve`        | Creator             | Approve (atomic; rejects the others)                  |
+| POST   | `/claims/:id/reject`         | Creator             | Reject with an optional note                          |
+| POST   | `/claims/:id/withdraw`       | Claimant            | Withdraw a pending claim                              |
+| GET    | `/activity/mine`             | Signed in           | My activity                                           |
+| GET    | `/admin/overview`            | ADMIN               | Listing and claim counts by status                    |
+| GET    | `/admin/listings`            | ADMIN               | All listings, any status                              |
+| GET    | `/admin/listings/:id`        | ADMIN               | Listing, people involved, claim statuses              |
+| POST   | `/admin/listings/:id/remove` | ADMIN               | Remove with a reason                                  |
+| GET    | `/admin/activity`            | ADMIN               | Platform activity                                     |
+| GET    | `/admin/users`               | ADMIN               | Search users                                          |
+| POST   | `/admin/users/:id/suspend`   | ADMIN               | Suspend with a reason                                 |
+| POST   | `/admin/users/:id/reinstate` | ADMIN               | Reinstate                                             |
 
 ## Scripts (run from the repo root)
 

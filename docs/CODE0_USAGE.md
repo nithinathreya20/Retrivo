@@ -11,6 +11,7 @@ This file records development activities done with **Code0** (the Code-Zero agen
 | 5 | 2026-12-15 | Phase 3 search and discovery review | Code / performance review | 0 security issues, 1 medium, 3 low. Fix SD-1 before the claims phase. |
 | 6 | 2026-12-15 | Phase 4 claims and ownership verification review | Security / concurrency review | 0 critical, 0 high, 0 medium, 2 low. Race-condition probe consistent; fix CL-1 before the admin phase. |
 | 7 | 2026-12-16 | Final pre-submission review | Full review | 0 critical, 0 security vulnerabilities, 2 blockers (uncommitted work; admin Musts not built or descoped), 1 medium, 9 low. Core MVP strong. |
+| 8 | 2026-12-16 | Remaining-feature analysis, implementation plan and phase prompts | Planning | 9 remaining items found; plan for 6 phases (A–F) written; developer chose phase prompts for Claude Code instead. Code0 wrote no application code. |
 
 ---
 
@@ -439,5 +440,36 @@ Not run: `npm audit`, a browser or screen-reader pass. SD-1 and CL-1 rely on the
 - **Recommended:** SD-1, CL-1, DOC-1.
 - **Non-blocking:** CL-2, SD-2 to SD-4, AR-8, AR-10, AU-7, the missing tests.
 - **Readiness:** the core MVP (auth, listings, search, claims with atomic approval) is secure, well tested and well documented, which is strong for a practical MERN assessment. It is ready to submit once the two blockers are resolved.
+
+**Developer verification:** *Pending.*
+
+---
+
+## Activity 8: Remaining-feature analysis, implementation plan and phase prompts
+
+**Asked:** with one day left, analyse the repository and list which features are still missing compared with the original plan. Then plan all of them ("All"), and finally write phase-by-phase prompts for Claude Code instead of building in Code0.
+
+**What Code0 did:**
+- Compared `docs/PROGRESS.md`, the PRD requirement tables (§8, §10) and the server routes and services in the working tree.
+- Found that the claims work had been committed (`8663170`), which resolves blocker FR-1 from Activity 7.
+- **Excluded** features from the original architecture guidance that the PRD now rules out (§10, R-1): photos, messaging, notifications, email verification. Building them would break the agreed MVP scope.
+- Listed what was left, in priority order:
+
+| # | Item | PRD | Priority |
+|---|---|---|---|
+| 1 | Admin listings, detail and removal | FR-50, 51, 53, 55 | Must |
+| 2 | Platform activity log for admins | FR-52 | Must |
+| 3 | "My activity" feed | FR-41 | Must (may drop to Should, R-18) |
+| 4 | Admin users, suspend and reinstate | FR-56, 57 | Must (built last, R-18) |
+| 5 | Listing timeline for the owner | FR-43 | Should |
+| 6 | Demo data and README API summary | — | Demo |
+| 7 | Review fixes CL-1, CL-2, SD-4, AU-7, DOC-1 | — | Recommended |
+| 8 | Admin overview counts | FR-54 | Could |
+| 9 | Field-level encryption | NFR-P6 | Could |
+
+- Wrote and submitted a Code0 plan for all nine items, in six phases (A–F) with ten tasks. Each phase had its verification commands and named its privacy rules (no private fields in admin responses, no claimant identity in feeds, A4/A9). The developer then asked for prompts instead, so the plan was **not approved or executed**.
+- Wrote seven self-contained prompts for Claude Code: 0 (verify the uncommitted fixes), A (admin moderation), B (activity feeds), C (admin users), D (overview counts), E (field encryption), F (final docs). Each prompt names the PRD requirements, the transaction and privacy rules, the tests to write, and asks for real check results with no commit.
+
+**What Code0 did not do:** no application code, tests or docs other than this file. The features built from these prompts were implemented by **Claude Code**, not Code0, so their results are not recorded here (CLAUDE.md).
 
 **Developer verification:** *Pending.*

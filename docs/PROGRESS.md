@@ -1,6 +1,6 @@
 # Retrivo: Progress Checklist
 
-Status as of 2026-12-15. A box is ticked only when the code exists **and** its automated tests pass. Items marked "manual check" were also checked with scripted HTTP requests through the Vite proxy against a local MongoDB replica set. The QA pass also drove the real UI in headless Chrome (TESTING.md §4); no check with a screen reader or on a real phone has been done. Requirement IDs refer to [PRD.md](./PRD.md).
+Status as of 2026-12-16. A box is ticked only when the code exists **and** its automated tests pass. Items marked "manual check" were also checked with scripted HTTP requests through the Vite proxy against a local MongoDB replica set. The QA pass also drove the real UI in headless Chrome (TESTING.md §4); no check with a screen reader or on a real phone has been done. Requirement IDs refer to [PRD.md](./PRD.md).
 
 ## Phase 0: scaffold
 
@@ -125,7 +125,13 @@ Status as of 2026-12-15. A box is ticked only when the code exists **and** its a
 - [x] `GET /api/admin/overview`: listing and claim counts by status via `$group`, zeros filled in (FR-54, a Could)
 - [x] Stat row at the top of the admin area; tests in `admin.test.js` (+1 counts, +1 access row) and `admin.test.jsx` (+1)
 
-## Not started
+## Final documentation pass (2026-12-16)
 
-- [ ] README API summary
-- [ ] Committed browser end-to-end tests (L-23)
+- [x] README status and API summary table
+- [x] ARCHITECTURE endpoint map and activity/admin sections; API_DOCUMENTATION covers every route
+- [x] KNOWN_LIMITATIONS matched to the code (L-37 resolved, L-33 extended, L-53 added)
+- [x] TESTING counts from a real run
+
+## Not done (by decision)
+
+- Committed browser end-to-end tests: the headless-Chrome run in TESTING.md §4 is not in the repo (L-23).
