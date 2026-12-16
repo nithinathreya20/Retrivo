@@ -2,18 +2,16 @@
 
 A privacy-first campus lost-and-found platform. Students report lost and found items, and owners claim found items by describing details only the real owner would know. The finder checks those details against private information they recorded and approves or rejects the claim.
 
-> **Status:** MVP complete for local use (no deployment). Every Must in the [PRD](docs/PRD.md) is implemented: accounts, listings with search and filters, private claims with atomic approval, activity feeds, and admin moderation (listing removal, user suspension, overview counts). 296 server tests (16 files) and 135 client tests (8 files) pass ([docs/TESTING.md](docs/TESTING.md)). Not in the repo: an automated browser end-to-end test. Trade-offs: [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md).
+> **Status:** MVP complete for local use (no deployment). Every Must in the [PRD](docs/PRD.md) is implemented: accounts, listings with search and filters, private claims with atomic approval, activity feeds, and admin moderation (listing removal, user suspension, overview counts). 296 server tests (16 files) and 136 client tests (8 files) pass ([docs/TESTING.md](docs/TESTING.md)). Not in the repo: an automated browser end-to-end test. Trade-offs: [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md).
 
 ## Documentation
 
 - [Product requirements](docs/PRD.md)
-- [User flows](docs/USER_FLOWS.md)
 - [Known limitations](docs/KNOWN_LIMITATIONS.md)
-- [Architecture](docs/ARCHITECTURE.md)
+- [Architecture and database](docs/ARCHITECTURE.md)
 - [API documentation](docs/API_DOCUMENTATION.md)
-- [Database](docs/DATABASE.md)
 - [Testing](docs/TESTING.md)
-- [Code0 usage](docs/CODE0_USAGE.md): the independent Code0 reviews of this project
+- [Code0 usage](docs/CODE0_USAGE.md): how Code0 was used to review and plan this project
 
 ## Screenshots
 
@@ -93,7 +91,7 @@ DEMO_PASSWORD='choose-one-8+chars' npm run seed:demo -w server
 ```
 
 - The accounts are `demo.finder`, `demo.owner`, `demo.student`, `demo.spammer` (suspended) and `demo.moderator` (an admin) at `example.edu`, or at `ALLOWED_EMAIL_DOMAIN` if that is set. All five use `DEMO_PASSWORD`, which the script never prints.
-- Log in as **demo.moderator** to see the removed advert and the suspended account in the admin area.
+- Log in as **demo.moderator** to see the removed listing and the suspended account in the admin area.
 - Log in as **demo.finder** to review the pending claim on "Black phone in a blue case". **demo.student**'s claim on "Blue water bottle" is already approved, so both of them see each other's contact details.
 - The data goes through the real services, so it follows every rule and writes activity entries.
 - It refuses to run if the demo accounts already exist, and with `NODE_ENV=production`.
@@ -108,7 +106,7 @@ Item categories and optional campus location suggestions live in [server/src/con
 
 ### Local MongoDB
 
-Claim approval, closing and removal run in MongoDB transactions, and transactions only work on a replica set. A plain `mongod` is a standalone server, so Retrivo checks on startup and refuses to run against one (KNOWN_LIMITATIONS L-25). A replica set with one member is enough. Set it up once with either option:
+Claim approval, closing and removal run in MongoDB transactions, and transactions only work on a replica set. A plain `mongod` is a standalone server, so Retrivo checks on startup and refuses to run against one. A replica set with one member is enough. Set it up once with either option:
 
 **Option A: Docker**
 
@@ -199,14 +197,14 @@ All endpoints are under `/api` and return `{ data }` or `{ error: { code, messag
 
 The main trade-offs made to ship a secure MVP in 48 hours. The full list, with impact for each, is in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md).
 
-- **Local only.** No deployment has been configured or tested (L-11).
-- **Manual ownership checks.** The finder compares a claim with their private details by hand; nothing is matched or scored automatically (L-01). Approvals can't be undone (L-04), and admins can't see private details, so ownership disputes are settled outside the app (L-05).
-- **Basic accounts.** No email verification, password reset or token revocation; a JWT stays valid for its full day (L-07, L-08, L-09).
-- **Private data is plaintext at rest.** It is protected by API field allowlists, not encryption (L-28).
-- **In-memory rate limits.** They reset on restart and aren't shared between instances (L-10).
-- **Simple search.** Every word must appear as a substring; there is no relevance ranking or typo tolerance, and pagination is offset-based (L-19, L-20).
-- **No images, notifications, messaging or real-time updates** (L-14, L-15, L-16, L-21).
-- **No committed browser tests.** Server and client tests are automated; browser checks were run by hand (L-23).
+- **Local only.** No deployment has been configured or tested.
+- **Manual ownership checks.** The finder compares a claim with their private details by hand; nothing is matched or scored automatically. Approvals can't be undone, and admins can't see private details, so ownership disputes are settled outside the app.
+- **Basic accounts.** No email verification, password reset or token revocation; a JWT stays valid for its full day.
+- **Private data is plaintext at rest.** It is protected by API field allowlists, not encryption.
+- **In-memory rate limits.** They reset on restart and aren't shared between instances.
+- **Simple search.** Every word must appear as a substring; there is no relevance ranking or typo tolerance, and pagination is offset-based.
+- **No images, email or push notifications, messaging or real-time updates.** New activity shows as red dots in the header, refreshed every 10 s.
+- **No committed browser tests.** Server and client tests are automated; browser checks were run by hand.
 
 ## Future work
 
@@ -214,7 +212,7 @@ The main trade-offs made to ship a secure MVP in 48 hours. The full list, with i
 - Email verification or campus SSO, password reset, and refresh-token rotation or a `tokenVersion` for revocation.
 - Field-level AES-256-GCM encryption for private details (NFR-P6).
 - Structured verification questions, a "revoke approval" action, and claimant confirmation of handover.
-- Email or in-app notifications, and masked messaging between finder and owner.
+- Email or push notifications, and masked messaging between finder and owner.
 - Optional photos, blurred by default and shown only to the creator.
 - A MongoDB text or Atlas Search index, and cursor-based pagination.
 - Auto-expiry of stale listings, and linking a LOST listing to the FOUND listing that resolves it.

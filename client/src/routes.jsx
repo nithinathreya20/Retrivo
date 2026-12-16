@@ -18,8 +18,8 @@ import ClaimsToReviewPage from './pages/ClaimsToReviewPage.jsx';
 import MyActivityPage from './pages/MyActivityPage.jsx';
 import NotFoundPage from './pages/NotFoundPage.jsx';
 
-// Routes from docs/USER_FLOWS.md §1. Exported separately
-// from the browser router so tests can mount them in a memory router.
+// Routes from docs/ARCHITECTURE.md §6.1. Exported separately from the browser
+// router so tests can mount them in a memory router.
 export const routes = [
   {
     // Login and register are full-page (AuthLayout), without the header and footer.

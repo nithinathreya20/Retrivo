@@ -5,7 +5,6 @@ import { validateLogin } from '../lib/validation.js';
 import TextField from '../components/TextField.jsx';
 import AuthLayout from '../components/AuthLayout.jsx';
 import Alert from '../components/Alert.jsx';
-import ApiStatusBadge from '../components/ApiStatusBadge.jsx';
 
 function messageFor(err) {
   if (err.code === 'RATE_LIMITED') return 'Too many attempts. Please try again later.';
@@ -56,7 +55,6 @@ export default function LoginPage() {
               Create an account
             </Link>
           </p>
-          {/* {import.meta.env.DEV && <ApiStatusBadge />} */}
         </>
       }
     >

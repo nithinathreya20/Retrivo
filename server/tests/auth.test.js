@@ -382,8 +382,8 @@ describe('GET /api/auth/me', () => {
 });
 
 describe('requireRole', () => {
-  // No admin endpoints exist yet (admin phase), so mount a probe route that
-  // uses the real middleware chain.
+  // A probe route tests the middleware on its own, independent of any real
+  // admin endpoint.
   const probe = express();
   probe.use(cookieParser());
   probe.get('/admin-only', createRequireAuth(config), requireRole('ADMIN'), (req, res) =>

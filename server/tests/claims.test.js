@@ -999,7 +999,7 @@ describe('races between claims and other actions (Code0 Activity 6)', () => {
     }
   });
 
-  it('two simultaneous claims by one user make one claim even without the unique index (CL-1)', async () => {
+  it('two simultaneous claims by one user make one claim even without the unique index', async () => {
     await Claim.collection.dropIndex('listing_1_claimant_1');
     try {
       for (let round = 0; round < 5; round += 1) {

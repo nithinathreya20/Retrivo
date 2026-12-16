@@ -375,7 +375,7 @@ describe('Edit (FR-13)', () => {
     expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'PATCH')).toBe(false);
   });
 
-  it('says a claimed listing is locked instead of showing the form (R-4, Code0 CL-2)', async () => {
+  it('says a claimed listing is locked instead of showing the form (R-4)', async () => {
     const claimed = { ...found, claimCount: 1 };
     const fetchMock = mockApi({
       'GET /api/auth/me': meAs(users.user),

@@ -25,7 +25,7 @@ export default function EditListingPage() {
     return <Spinner label="Loading listing…" />;
   }
 
-  // R-4 (Code0 CL-2): once any claim exists the server refuses edits, so say so
+  // R-4: once any claim exists the server refuses edits, so say so
   // here instead of letting the user fill in the form and get a 409 on save.
   const locked = listing.status === 'OPEN' && listing.claimCount > 0;
   if (listing.status !== 'OPEN' || locked) {

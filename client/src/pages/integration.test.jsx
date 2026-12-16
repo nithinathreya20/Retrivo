@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { jsonResponse, meAs, mockApi, renderApp, users, openAccountMenu } from '../test/utils.jsx';
 import { localDateString } from '../lib/listings.js';
 
-// Integration, edge-case and keyboard checks added in the QA pass (Phase 5).
+// Integration, edge-case and keyboard checks across pages.
 
 const listing = {
   id: '65a000000000000000000001',
@@ -250,20 +250,6 @@ describe('errors from the network and the server', () => {
     // A 503 is not a session problem: the user stays signed in.
     await openAccountMenu();
     expect(screen.getByRole('button', { name: 'Log out' })).toBeInTheDocument();
-  });
-
-  it('the dev status check reports a database outage from the 503 health check', async () => {
-    mockApi({
-      'GET /api/auth/me': meAs(null),
-      'GET /api/health': () =>
-        jsonResponse(503, {
-          error: { code: 'DATABASE_UNAVAILABLE', message: 'The database is not connected' },
-        }),
-    });
-    renderApp('/');
-    expect(
-      await screen.findByText('Dev check: API reachable, database disconnected'),
-    ).toBeInTheDocument();
   });
 });
 

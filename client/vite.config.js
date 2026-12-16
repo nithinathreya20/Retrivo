@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
 // The /api proxy keeps the browser on one origin (localhost:5173), so the
-// HTTP-only auth cookie can be SameSite=Lax (KNOWN_LIMITATIONS L-11).
+// HTTP-only auth cookie can be SameSite=Lax.
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {

@@ -12,7 +12,7 @@ const linkClass = ({ isActive }) =>
   }`;
 
 /**
- * Role-aware navigation (docs/USER_FLOWS.md §1), kept to a few items so it fits
+ * Role-aware navigation (docs/ARCHITECTURE.md §6.1), kept to a few items so it fits
  * one row on any screen: Browse, then Report item (USER) or Admin (ADMIN), then
  * the account menu holding the user's own pages. Hiding a link is only
  * convenience: the server enforces access.

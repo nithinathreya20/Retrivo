@@ -4,7 +4,7 @@ import Alert from './Alert.jsx';
 import { earliestEventDate, localDateString, validateListing } from '../lib/listings.js';
 
 /**
- * Report and edit form (USER_FLOWS §3.1). Public fields and the private
+ * Report and edit form. Public fields and the private
  * section are visually separate, with guidance on what belongs where (FR-11).
  * `onSubmit(form)` should throw the ApiError on failure; its field errors are
  * shown next to the fields (FR-62). Pass `savedDate` when editing (see

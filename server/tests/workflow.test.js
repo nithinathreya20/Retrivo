@@ -7,7 +7,7 @@ import { testConfig } from './helpers.js';
 
 /**
  * The whole product journey in one test, through the real HTTP API with real
- * registration, login and cookies (docs/TESTING.md §2). Each user is a
+ * registration, login and cookies (docs/TESTING.md). Each user is a
  * Supertest agent, which keeps its own cookie like a browser does, and every
  * state-changing request carries the app's Origin header as a browser would.
  * The other test files cover each rule in depth; this one checks they fit

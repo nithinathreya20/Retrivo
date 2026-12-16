@@ -34,6 +34,12 @@ beforeAll(async () => {
   cookie = authCookieFrom(res);
   expect((await request(app).get('/api/health')).status).toBe(200);
   await replSet.stop();
+  // The driver notices the shutdown asynchronously; wait until Mongoose does,
+  // or the first health check can still see "connected".
+  await vi.waitFor(() => expect(mongoose.connection.readyState).not.toBe(1), {
+    timeout: 30_000,
+    interval: 100,
+  });
 }, 120_000);
 
 afterEach(() => errorLog.mockRestore());

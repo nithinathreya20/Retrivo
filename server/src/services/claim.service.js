@@ -72,7 +72,7 @@ function isVisibleTo(listing, user) {
  *   4. The activity entry.
  * The checks before the transaction only give clearer messages; the
  * conditional update, the in-transaction check and the unique index are what
- * enforce the rules (Code0 CL-1).
+ * enforce the rules.
  */
 export async function submitClaim(listingId, user, input) {
   assertObjectId(listingId, LISTING_NOT_FOUND);

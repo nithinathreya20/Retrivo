@@ -21,7 +21,7 @@ function stages(explain) {
   return names;
 }
 
-describe('ensureIndexes (Code0 CL-1)', () => {
+describe('ensureIndexes', () => {
   it('resolves when every index can be built', async () => {
     await expect(ensureIndexes()).resolves.toBeUndefined();
   });

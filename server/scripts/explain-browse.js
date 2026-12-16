@@ -9,7 +9,7 @@
  * For each query it prints the index used, whether MongoDB had to sort in
  * memory, how many index keys and documents it read to return one page, and
  * how many documents the total count (all matches, no page) had to read.
- * The results behind the index decisions are in docs/DATABASE.md.
+ * The results behind the index decisions are in docs/ARCHITECTURE.md §4.2.
  */
 import mongoose from 'mongoose';
 import { MongoMemoryServer } from 'mongodb-memory-server';

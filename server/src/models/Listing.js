@@ -56,7 +56,7 @@ const listingSchema = new mongoose.Schema(
   { timestamps: true },
 );
 
-// NFR-D3: Browse indexes, chosen from measurements (docs/DATABASE.md §2,
+// NFR-D3: Browse indexes, chosen from measurements (docs/ARCHITECTURE.md §4.2,
 // reproduce with `npm run db:explain -w server`). Browse always filters on an
 // exact status and sorts by createdAt then _id. Each index puts the equality
 // fields first and the sort fields next, so MongoDB reads entries already in

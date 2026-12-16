@@ -58,7 +58,7 @@ activityLogSchema.index({ listing: 1, createdAt: -1 }); // A listing's timeline 
 
 // The app only ever inserts entries. Any update or delete through Mongoose is
 // refused, so a future endpoint or bug can't rewrite history by accident.
-// (Someone with direct database access can still change it: L-42.)
+// (Someone with direct database access can still change it; see KNOWN_LIMITATIONS.md.)
 const WRITE_QUERIES = [
   'updateOne',
   'updateMany',
