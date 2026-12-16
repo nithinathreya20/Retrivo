@@ -39,7 +39,3 @@ Server tests start their own in-memory MongoDB replica set and never touch your 
 ## Browser check
 
 The real UI was driven once in headless Chrome with four users, against the real API and database: **45 of 45 checks passed**, three runs in a row (2026-12-15). It confirmed that the cookie is unreadable by scripts, private details never appear to other users, the full claim flow works, keyboard focus works, and there's no horizontal scroll at 390 px. It also found one real bug (two quick filter changes lost one of them), which was fixed and now has a test. The script isn't committed, and the run predates the admin and activity pages.
-
-## Not yet checked by hand
-
-Screen readers, Firefox and Safari, real phones, a session expiring by time, and the admin and activity pages in a real browser.
