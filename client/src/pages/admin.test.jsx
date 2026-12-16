@@ -414,6 +414,36 @@ describe('admin users tab (FR-56, FR-57)', () => {
       '/api/admin/users?q=sam',
     ]);
   });
+
+  it('keeps the current results in place while a new search loads, instead of a spinner', async () => {
+    let answerSearch;
+    mockApi({
+      'GET /api/auth/me': meAs(users.admin),
+      'GET /api/admin/users': (_body, url) =>
+        url.includes('q=')
+          ? new Promise((resolve) => {
+              answerSearch = () =>
+                resolve(jsonResponse(200, listingPage([person({ id: 'u5', name: 'Bob B' })])));
+            })
+          : jsonResponse(200, listingPage([person()])),
+    });
+    renderApp('/admin/users');
+    const user = userEvent.setup();
+    await screen.findByText('Sam Student');
+    const results = screen.getByText('Sam Student').closest('[aria-live]');
+
+    await user.type(screen.getByLabelText('Name or email'), 'bob{Enter}');
+    await waitFor(() => expect(results).toHaveAttribute('aria-busy', 'true'));
+    expect(screen.getByText('Sam Student')).toBeInTheDocument();
+    expect(results).toHaveClass('opacity-60');
+    expect(screen.queryByText('Loading users…')).not.toBeInTheDocument();
+
+    answerSearch();
+    expect(await screen.findByText('Bob B')).toBeInTheDocument();
+    expect(screen.queryByText('Sam Student')).not.toBeInTheDocument();
+    expect(results).toHaveAttribute('aria-busy', 'false');
+    expect(results).not.toHaveClass('opacity-60');
+  });
 });
 
 describe('admin overview (FR-54)', () => {

@@ -29,7 +29,9 @@ export default function AdminListingsTab() {
   const queryString = new URLSearchParams(
     FILTER_KEYS.flatMap((key) => (valueOf(key) ? [[key, valueOf(key)]] : [])),
   ).toString();
-  const result = useApiQuery(`/admin/listings${queryString ? `?${queryString}` : ''}`);
+  const result = useApiQuery(`/admin/listings${queryString ? `?${queryString}` : ''}`, {
+    keepPrevious: true,
+  });
 
   const setFilter = useCallback(
     (key, value) => {
@@ -63,7 +65,7 @@ export default function AdminListingsTab() {
   }
 
   const select =
-    'mt-1 block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm shadow-sm focus:outline-none focus:ring-2 focus:ring-indigo-500';
+    'mt-1 block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm shadow-sm focus:outline-none focus:ring-2 focus:ring-brand-500';
 
   return (
     <>
@@ -140,7 +142,7 @@ export default function AdminListingsTab() {
         <div className="col-span-2 flex flex-wrap items-end gap-2 lg:col-span-6">
           <button
             type="submit"
-            className="rounded-md bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700"
+            className="rounded-md bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700"
           >
             Search
           </button>
@@ -156,7 +158,12 @@ export default function AdminListingsTab() {
         </div>
       </form>
 
-      <div className="mt-6" aria-live="polite">
+      {/* Kept at least this tall so the page can't shrink under the search box and scroll it away. */}
+      <div
+        className={`mt-6 min-h-[80vh] transition-opacity ${result.refreshing ? 'opacity-60' : ''}`}
+        aria-live="polite"
+        aria-busy={result.refreshing}
+      >
         {result.status === 'loading' && <Spinner label="Loading listings…" />}
         {result.status === 'error' && (
           <ErrorState
@@ -183,7 +190,7 @@ export default function AdminListingsTab() {
                   <div className="min-w-0">
                     <Link
                       to={`/admin/listings/${listing.id}`}
-                      className="font-medium text-indigo-700 hover:underline"
+                      className="font-medium text-brand-700 hover:underline"
                     >
                       {listing.title}
                     </Link>

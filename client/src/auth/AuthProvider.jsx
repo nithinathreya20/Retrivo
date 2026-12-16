@@ -95,7 +95,9 @@ export default function AuthProvider({ children }) {
   if (state.status === 'unavailable') {
     return (
       <main className="mx-auto mt-16 max-w-md px-4">
-        <h1 className="mb-4 text-center text-2xl font-semibold tracking-tight">Retrivo</h1>
+        <h1 className="mb-6">
+          <img src="/logo.svg" alt="Retrivo" className="mx-auto h-20 w-auto" />
+        </h1>
         <ErrorState
           message={
             state.error?.code === 'NETWORK_ERROR'

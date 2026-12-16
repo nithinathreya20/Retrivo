@@ -80,7 +80,7 @@ export default function ClaimForm({ listing, onSubmitted, onCancel }) {
         <button
           type="submit"
           disabled={busy}
-          className="rounded-md bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-60"
+          className="rounded-md bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-60"
         >
           {busy ? 'Submitting…' : 'Submit claim'}
         </button>

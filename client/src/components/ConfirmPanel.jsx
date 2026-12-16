@@ -13,7 +13,7 @@ export default function ConfirmPanel({
   children,
   confirmLabel,
   busyLabel,
-  tone = 'indigo',
+  tone = 'brand',
   onConfirm,
   onCancel,
 }) {
@@ -34,8 +34,7 @@ export default function ConfirmPanel({
     }
   }
 
-  const button =
-    tone === 'red' ? 'bg-red-600 hover:bg-red-700' : 'bg-indigo-600 hover:bg-indigo-700';
+  const button = tone === 'red' ? 'bg-red-600 hover:bg-red-700' : 'bg-brand-600 hover:bg-brand-700';
   return (
     <form
       onSubmit={handleSubmit}

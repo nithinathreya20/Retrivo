@@ -49,7 +49,7 @@ export default function RegisterPage() {
           Already registered?{' '}
           <Link
             to={next ? `/login?next=${encodeURIComponent(next)}` : '/login'}
-            className="font-medium text-indigo-600 hover:underline"
+            className="font-medium text-brand-600 hover:underline"
           >
             Log in
           </Link>
@@ -94,7 +94,7 @@ export default function RegisterPage() {
         <button
           type="submit"
           disabled={submitting}
-          className="w-full rounded-md bg-indigo-600 px-4 py-2 font-medium text-white hover:bg-indigo-700 disabled:opacity-60"
+          className="w-full rounded-md bg-brand-600 px-4 py-2 font-medium text-white hover:bg-brand-700 disabled:opacity-60"
         >
           {submitting ? 'Creating account…' : 'Create account'}
         </button>

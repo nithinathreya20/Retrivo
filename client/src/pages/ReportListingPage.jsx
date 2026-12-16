@@ -54,7 +54,7 @@ export default function ReportListingPage() {
             onClick={() => setSearchParams({ type: choice.type }, { replace: true })}
             className={`rounded-lg border-2 px-4 py-3 text-left font-medium ${
               type === choice.type
-                ? 'border-indigo-600 bg-indigo-50 text-indigo-900'
+                ? 'border-brand-600 bg-brand-50 text-brand-900'
                 : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
             }`}
           >

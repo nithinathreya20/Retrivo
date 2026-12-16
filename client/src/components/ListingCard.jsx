@@ -8,7 +8,7 @@ export default function ListingCard({ listing }) {
     <li>
       <Link
         to={`/listings/${listing.id}`}
-        className="flex h-full flex-col rounded-lg border border-slate-200 bg-white p-4 shadow-sm hover:border-indigo-300 hover:shadow focus-visible:outline-2 focus-visible:outline-indigo-600"
+        className="flex h-full flex-col rounded-lg border border-slate-200 bg-white p-4 shadow-sm hover:border-brand-300 hover:shadow focus-visible:outline-2 focus-visible:outline-brand-600"
       >
         <div className="flex flex-wrap items-center gap-2">
           <TypeBadge type={listing.type} />

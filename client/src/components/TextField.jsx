@@ -17,7 +17,7 @@ export default function TextField({ label, error, hint, as = 'input', children, 
         id={id}
         aria-invalid={error ? 'true' : undefined}
         aria-describedby={describedBy}
-        className={`mt-1 block w-full rounded-md border bg-white px-3 py-2 shadow-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 ${
+        className={`mt-1 block w-full rounded-md border bg-white px-3 py-2 shadow-sm focus:outline-none focus:ring-2 focus:ring-brand-500 ${
           error ? 'border-red-400' : 'border-slate-300'
         }`}
         {...inputProps}

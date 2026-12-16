@@ -62,5 +62,5 @@ export function useNotifications(userId) {
 export const NotificationsContext = createContext({});
 export const useNotificationCounts = () => useContext(NotificationsContext);
 
-/** Accessible name for a link with a badge: "My claims, 2 new" (undefined = use the text). */
-export const withNewCount = (label, count) => (count ? `${label}, ${count} new` : undefined);
+/** Accessible name for a link with a red dot: "My claims, new" (undefined = use the text). */
+export const withNewMark = (label, count) => (count ? `${label}, new` : undefined);

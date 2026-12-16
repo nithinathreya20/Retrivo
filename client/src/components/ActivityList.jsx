@@ -14,7 +14,7 @@ import ErrorState from './ErrorState.jsx';
  */
 export default function ActivityList({ path, emptyText, linkListings = true }) {
   const [page, setPage] = useState(1);
-  const result = useApiQuery(`${path}?page=${page}`);
+  const result = useApiQuery(`${path}?page=${page}`, { keepPrevious: true });
 
   if (result.status === 'loading') return <Spinner label="Loading activity…" />;
   if (result.status === 'error') {
@@ -25,7 +25,12 @@ export default function ActivityList({ path, emptyText, linkListings = true }) {
 
   return (
     <>
-      <ol className="divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
+      <ol
+        aria-busy={result.refreshing}
+        className={`divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white transition-opacity ${
+          result.refreshing ? 'opacity-60' : ''
+        }`}
+      >
         {result.data.items.map((entry) => (
           <li key={entry.id} className="p-3 text-sm">
             {linkListings && entry.listing ? (

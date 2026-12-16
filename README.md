@@ -16,6 +16,24 @@ A privacy-first campus lost-and-found platform. Students report lost and found i
 - [Testing](docs/TESTING.md)
 - [Code0 usage](docs/CODE0_USAGE.md): the independent Code0 reviews of this project
 
+## Screenshots
+
+**Browse listings.** Signed-in users search by keyword and location, and filter by type, status and the date the item was lost or found. Cards show only public details, and the reporter stays anonymous. The account menu links to My listings, Claims to review, My claims and My activity.
+
+![Browse listings with search filters and the account menu open](docs/screenshots/browse.png)
+
+**Report an item.** The user chooses "I lost something" or "I found something". Public details (title, category, description) are visible to everyone signed in, so the form warns against including serial numbers, names or unique marks. Those belong in the private details section further down the form.
+
+![Report an item form with the Found option selected](docs/screenshots/report-item.png)
+
+**Reviewing a claim.** The finder's own listing shows their private details, which only they can see. Each claim is shown next to them, so the finder can compare the claimant's description with what they recorded and approve or reject it. Here the claim was approved and the item marked Recovered.
+
+![Finder's listing page with private details beside an approved claim](docs/screenshots/claim-review.png)
+
+**Admin moderation.** Admins see listing and claim counts by status, and can browse all listings, the platform activity log and users (suspend or reinstate). Private details, claim text and handover instructions are never shown to admins.
+
+![Admin page with status counts and the listings tab](docs/screenshots/admin.png)
+
 ## Tech stack
 
 React + Vite, Tailwind CSS, React Router · Node.js, Express, MongoDB (local, single-node replica set), Mongoose · JWT in HTTP-only cookies, bcrypt, Zod · Vitest, Supertest, mongodb-memory-server, React Testing Library. Plain JavaScript (ES modules) throughout.

@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { jsonResponse, listingPage, meAs, mockApi, renderApp, users } from '../test/utils.jsx';
+import {
+  jsonResponse,
+  listingPage,
+  meAs,
+  mockApi,
+  renderApp,
+  users,
+  openAccountMenu,
+} from '../test/utils.jsx';
 
 const SECRET = 'Cat sticker on the back';
 const CLAIM_TEXT = 'Blue case with a crack in the top-left corner';
@@ -424,7 +432,8 @@ describe('My claims and Claims to review pages (FR-32, FR-38)', () => {
   it('shows claim links in the navigation to users only', async () => {
     mockApi({ 'GET /api/auth/me': meAs(users.user) });
     renderApp('/browse');
-    expect(await screen.findByRole('link', { name: 'My claims' })).toBeInTheDocument();
+    await openAccountMenu();
+    expect(screen.getByRole('link', { name: 'My claims' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Claims to review' })).toBeInTheDocument();
   });
 

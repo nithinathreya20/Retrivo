@@ -483,7 +483,7 @@ The listing's timeline (FR-43). **Creator only**: anyone else, admins included, 
 
 ## Notifications (header badges)
 
-Counts of things **other people** did since the user last opened the matching page. The user's own actions never count. Both routes need a session (`401` without one). The client polls every 10 s while the tab is visible (hidden tabs pause), on every navigation and as soon as the tab is shown again or regains focus, and shows a red badge only when a count is above 0.
+Counts of things **other people** did since the user last opened the matching page. The user's own actions never count. Both routes need a session (`401` without one). The client polls every 10 s while the tab is visible (hidden tabs pause), on every navigation and as soon as the tab is shown again or regains focus, and shows a red dot (not the number) only when a count is above 0.
 
 ### `GET /api/notifications`
 

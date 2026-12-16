@@ -15,7 +15,7 @@ function Person({ person }) {
   return (
     <span>
       {person.name}{' '}
-      <a href={`mailto:${person.email}`} className="text-indigo-700 hover:underline">
+      <a href={`mailto:${person.email}`} className="text-brand-700 hover:underline">
         {person.email}
       </a>
     </span>
@@ -60,7 +60,7 @@ export default function AdminListingPage() {
 
   return (
     <section>
-      <Link to="/admin" className="text-sm text-indigo-700 hover:underline">
+      <Link to="/admin" className="text-sm text-brand-700 hover:underline">
         ← All listings
       </Link>
 

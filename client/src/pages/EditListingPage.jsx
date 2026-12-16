@@ -37,7 +37,7 @@ export default function EditListingPage() {
             ? 'Someone has already claimed this item, so its details are locked. This keeps the private details from being changed to match a claim.'
             : 'Only open listings can be edited.'}
         </p>
-        <Link to={`/listings/${id}`} className="mt-4 inline-block text-indigo-600 hover:underline">
+        <Link to={`/listings/${id}`} className="mt-4 inline-block text-brand-600 hover:underline">
           Back to the listing
         </Link>
       </section>

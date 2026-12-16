@@ -1,6 +1,6 @@
 # Retrivo: User Flows
 
-Status: draft. Implemented: the authentication flows (§2, Phase 1) and the listing flows (Phase 2): Browse with search and filters (§4.1), reporting lost and found items (§3.1, §4.4), the detail page with the owner panel, editing, closing (§3.3) and marking recovered. Claims are implemented too: claiming (§4.2), reviewing (§3.2), tracking claims (§4.3), withdrawing, and closing with claims (§3.3). Activity (§5) and admin (§6) are not built yet. The navigation bar shows only links to pages that exist: for a USER **Browse · Report item · My listings · Claims to review · My claims · Log out**; for an ADMIN **Browse · Admin · Log out** (Admin is still a placeholder). Requirement IDs (FR-xx, US-xx, Ax) refer to [PRD.md](./PRD.md).
+Status: draft. Implemented: the authentication flows (§2, Phase 1) and the listing flows (Phase 2): Browse with search and filters (§4.1), reporting lost and found items (§3.1, §4.4), the detail page with the owner panel, editing, closing (§3.3) and marking recovered. Claims are implemented too: claiming (§4.2), reviewing (§3.2), tracking claims (§4.3), withdrawing, and closing with claims (§3.3). Activity (§5) and admin (§6) are not built yet. The navigation bar is described in §1. Requirement IDs (FR-xx, US-xx, Ax) refer to [PRD.md](./PRD.md).
 
 Diagrams use Mermaid, which renders on GitHub.
 
@@ -25,8 +25,9 @@ Diagrams use Mermaid, which renders on GitHub.
 | `/admin/listings/:id` | Admin listing detail: public fields, status, creator identity, claim statuses and claimant identities. No verification data. | ADMIN |
 | `*` | 404 | Any |
 
-Navigation bar for a USER: **Browse · Report item · My listings · Claims to review · My claims · Activity · Log out**.
-Navigation bar for an ADMIN: **Browse · Admin · Log out**. Admins don't report or claim items (R-2).
+Navigation bar for a USER: **Browse · Report item · account menu**. The account menu (the user's initial, plus their name from the `sm` breakpoint) holds **My listings · Claims to review · My claims · My activity · Log out**. On phones, Report item shows as a "+" icon.
+Navigation bar for an ADMIN: **Browse · Admin · account menu** (Log out only). Admins don't report or claim items (R-2).
+New items show as a red dot (no number) on Claims to review, My claims, My activity and Admin (and on the admin Activity tab). The account menu button shows a red dot on the avatar when any section inside has something new (see API_DOCUMENTATION.md, Notifications).
 
 ---
 

@@ -48,7 +48,7 @@ export default function LoginPage() {
           New to Retrivo?{' '}
           <Link
             to={next ? `/register?next=${encodeURIComponent(next)}` : '/register'}
-            className="font-medium text-indigo-600 hover:underline"
+            className="font-medium text-brand-600 hover:underline"
           >
             Create an account
           </Link>
@@ -77,7 +77,7 @@ export default function LoginPage() {
         <button
           type="submit"
           disabled={submitting}
-          className="w-full rounded-md bg-indigo-600 px-4 py-2 font-medium text-white hover:bg-indigo-700 disabled:opacity-60"
+          className="w-full rounded-md bg-brand-600 px-4 py-2 font-medium text-white hover:bg-brand-700 disabled:opacity-60"
         >
           {submitting ? 'Logging in…' : 'Log in'}
         </button>

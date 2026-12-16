@@ -1,6 +1,6 @@
 const TONES = {
   error: 'border-red-200 bg-red-50 text-red-800',
-  info: 'border-indigo-200 bg-indigo-50 text-indigo-800',
+  info: 'border-brand-200 bg-brand-50 text-brand-800',
 };
 
 export default function Alert({ tone = 'error', children }) {

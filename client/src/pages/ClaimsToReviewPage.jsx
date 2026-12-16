@@ -13,7 +13,9 @@ import ErrorState from '../components/ErrorState.jsx';
 export default function ClaimsToReviewPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const page = parsePage(searchParams.get('page'));
-  const result = useApiQuery(`/claims/to-review${page ? `?page=${page}` : ''}`);
+  const result = useApiQuery(`/claims/to-review${page ? `?page=${page}` : ''}`, {
+    keepPrevious: true,
+  });
 
   if (result.status === 'ready' && result.data.page > result.data.totalPages && result.data.total) {
     const last = result.data.totalPages;
@@ -26,7 +28,11 @@ export default function ClaimsToReviewPage() {
       <p className="mt-1 text-sm text-slate-600">
         Open a listing to compare each claim with your private details.
       </p>
-      <div className="mt-6" aria-live="polite">
+      <div
+        className={`mt-6 transition-opacity ${result.refreshing ? 'opacity-60' : ''}`}
+        aria-live="polite"
+        aria-busy={result.refreshing}
+      >
         {result.status === 'loading' && <Spinner label="Loading claims to review…" />}
         {result.status === 'error' && (
           <ErrorState message={result.error.message} onRetry={result.reload} />

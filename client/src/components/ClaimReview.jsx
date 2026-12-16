@@ -127,7 +127,7 @@ function ClaimCard({
           {claim.claimant && (
             <p>
               <span className="font-medium">Claimant:</span> {claim.claimant.name} ·{' '}
-              <a className="text-indigo-600 underline" href={`mailto:${claim.claimant.email}`}>
+              <a className="text-brand-600 underline" href={`mailto:${claim.claimant.email}`}>
                 {claim.claimant.email}
               </a>
             </p>
@@ -143,7 +143,7 @@ function ClaimCard({
           <button
             type="button"
             onClick={() => onAction('approve')}
-            className="rounded-md bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700"
+            className="rounded-md bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700"
           >
             Approve claim {number}
           </button>

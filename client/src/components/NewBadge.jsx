@@ -1,6 +1,7 @@
 /**
- * Red count of new items. Renders nothing unless something new arrived
- * (count > 0). Hidden from screen readers: the link says it with withNewCount().
+ * Red dot marking a section with something new. Renders nothing unless
+ * something arrived (count > 0). Hidden from screen readers: the link says it
+ * with withNewMark().
  */
 export default function NewBadge({ count }) {
   if (!count) return null;
@@ -8,9 +9,7 @@ export default function NewBadge({ count }) {
     <span
       data-testid="nav-badge"
       aria-hidden="true"
-      className="ml-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-red-600 px-1.5 text-xs font-semibold leading-none text-white"
-    >
-      {count > 99 ? '99+' : count}
-    </span>
+      className="ml-2 inline-block h-2.5 w-2.5 shrink-0 rounded-full bg-red-600"
+    />
   );
 }

@@ -16,7 +16,7 @@ import ErrorState from '../components/ErrorState.jsx';
 export default function MyClaimsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const page = parsePage(searchParams.get('page'));
-  const result = useApiQuery(`/claims/mine${page ? `?page=${page}` : ''}`);
+  const result = useApiQuery(`/claims/mine${page ? `?page=${page}` : ''}`, { keepPrevious: true });
 
   if (result.status === 'ready' && result.data.page > result.data.totalPages && result.data.total) {
     const last = result.data.totalPages;
@@ -26,7 +26,11 @@ export default function MyClaimsPage() {
   return (
     <section>
       <h1 className="text-2xl font-semibold tracking-tight">My claims</h1>
-      <div className="mt-6" aria-live="polite">
+      <div
+        className={`mt-6 transition-opacity ${result.refreshing ? 'opacity-60' : ''}`}
+        aria-live="polite"
+        aria-busy={result.refreshing}
+      >
         {result.status === 'loading' && <Spinner label="Loading your claims…" />}
         {result.status === 'error' && (
           <ErrorState message={result.error.message} onRetry={result.reload} />
@@ -35,7 +39,7 @@ export default function MyClaimsPage() {
           <div className="rounded-lg border border-dashed border-slate-300 bg-white p-10 text-center">
             <p className="font-medium text-slate-900">You haven&apos;t claimed anything yet.</p>
             <p className="mt-2 text-sm text-slate-600">
-              <Link to="/browse?type=FOUND" className="font-medium text-indigo-600 hover:underline">
+              <Link to="/browse?type=FOUND" className="font-medium text-brand-600 hover:underline">
                 Browse found items
               </Link>{' '}
               to look for something you lost.

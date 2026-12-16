@@ -1,5 +1,5 @@
 import { vi } from 'vitest';
-import { render } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import AuthProvider from '../auth/AuthProvider.jsx';
 import { routes } from '../routes.jsx';
@@ -86,4 +86,14 @@ export function renderApp(path = '/') {
     </AuthProvider>,
   );
   return { ...utils, router };
+}
+
+/**
+ * Opens the header's account menu (My listings, Claims to review, My claims,
+ * My activity, Log out), waiting for it to appear. Does nothing if it's open.
+ */
+export async function openAccountMenu() {
+  const button = await screen.findByRole('button', { name: /^Account menu/ });
+  if (button.getAttribute('aria-expanded') !== 'true') fireEvent.click(button);
+  return button;
 }

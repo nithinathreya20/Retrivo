@@ -4,7 +4,7 @@ import { CLAIM_STATUS_LABEL } from '../lib/claims.js';
 const STATUS_TONE = {
   OPEN: 'bg-emerald-50 text-emerald-800 ring-emerald-200',
   CLAIMED: 'bg-amber-50 text-amber-800 ring-amber-200',
-  RECOVERED: 'bg-indigo-50 text-indigo-800 ring-indigo-200',
+  RECOVERED: 'bg-brand-50 text-brand-800 ring-brand-200',
   CLOSED: 'bg-slate-100 text-slate-700 ring-slate-300',
   REMOVED: 'bg-red-50 text-red-800 ring-red-200',
 };

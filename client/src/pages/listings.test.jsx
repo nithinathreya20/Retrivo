@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { jsonResponse, listingPage, meAs, mockApi, renderApp, users } from '../test/utils.jsx';
+import {
+  jsonResponse,
+  listingPage,
+  meAs,
+  mockApi,
+  renderApp,
+  users,
+  openAccountMenu,
+} from '../test/utils.jsx';
 import { localDateString, parsePage } from '../lib/listings.js';
 
 const SECRET = 'Cat sticker on the back';
@@ -438,6 +446,7 @@ describe('navigation by role', () => {
     mockApi({ 'GET /api/auth/me': meAs(users.user) });
     renderApp('/browse');
     expect(await screen.findByRole('link', { name: 'Report item' })).toBeInTheDocument();
+    await openAccountMenu();
     expect(screen.getByRole('link', { name: 'My listings' })).toBeInTheDocument();
   });
 
@@ -445,6 +454,7 @@ describe('navigation by role', () => {
     mockApi({ 'GET /api/auth/me': meAs(users.admin) });
     renderApp('/browse');
     await screen.findByRole('link', { name: 'Admin' });
+    await openAccountMenu();
     expect(screen.queryByRole('link', { name: 'Report item' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'My listings' })).not.toBeInTheDocument();
   });
@@ -585,5 +595,30 @@ describe('Browse discovery (debounced search, dates, races)', () => {
     });
     renderApp('/browse?type=lost');
     expect(await screen.findByText('type must be LOST or FOUND')).toBeInTheDocument();
+  });
+});
+
+describe('Browse filters on small screens', () => {
+  it('folds the filters behind a button that counts the active ones', async () => {
+    mockApi({ 'GET /api/auth/me': meAs(users.user) });
+    renderApp('/browse?type=LOST&category=Keys');
+    const user = userEvent.setup();
+    const toggle = await screen.findByRole('button', { name: 'Filters, 2 active' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    // The panel is collapsed by CSS (hidden below lg, display: contents from lg).
+    const panel = document.getElementById(toggle.getAttribute('aria-controls'));
+    expect(panel).toHaveClass('hidden', 'lg:contents');
+    expect(within(panel).getByLabelText('Type')).toHaveValue('LOST');
+
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(panel).toHaveClass('contents');
+    expect(panel).not.toHaveClass('hidden');
+  });
+
+  it('shows no count when only the keyword is used', async () => {
+    mockApi({ 'GET /api/auth/me': meAs(users.user) });
+    renderApp('/browse?q=bottle');
+    expect(await screen.findByRole('button', { name: 'Filters' })).toBeInTheDocument();
   });
 });

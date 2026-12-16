@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, useId, useState } from 'react';
 import { Link, Navigate, useSearchParams } from 'react-router';
 import { useApiQuery } from '../lib/useApiQuery.js';
 import { useAuth } from '../auth/AuthContext.js';
@@ -25,6 +25,9 @@ const FILTER_KEYS = ['q', 'type', 'category', 'status', 'location', 'from', 'to'
  */
 export default function BrowsePage() {
   const { user } = useAuth();
+  // Below lg the filters after the keyword fold away so results start sooner.
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const filtersId = useId();
   const [searchParams] = useSearchParams();
   // Every filter writes through this one updater, so changes never overwrite each other.
   const updateParams = useSearchParamsUpdater();
@@ -44,6 +47,7 @@ export default function BrowsePage() {
   ).toString();
   const result = useApiQuery(
     dateRangeError ? null : `/listings${queryString ? `?${queryString}` : ''}`,
+    { keepPrevious: true },
   );
 
   const setFilter = useCallback(
@@ -90,132 +94,149 @@ export default function BrowsePage() {
     setLocation('');
     updateParams(() => new URLSearchParams());
   }
+  // Filters other than the keyword, counted on the phone-size "Filters" button.
+  const activeFilters =
+    (location.trim() ? 1 : 0) +
+    ['type', 'category', 'status', 'sort', 'from', 'to'].filter((key) => searchParams.get(key))
+      .length;
   const select =
-    'mt-1 block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm shadow-sm focus:outline-none focus:ring-2 focus:ring-indigo-500';
+    'mt-1 block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm shadow-sm focus:outline-none focus:ring-2 focus:ring-brand-500';
 
   return (
     <section>
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Browse listings</h1>
-          <p className="mt-1 text-sm text-slate-600">
-            Reporters stay anonymous. Private identifying details are never shown here.
-          </p>
-        </div>
-        {user.role === 'USER' && (
-          <Link
-            to="/listings/new"
-            className="rounded-md bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700"
-          >
-            Report an item
-          </Link>
-        )}
-      </div>
+      {/* "Report item" lives in the header, so it isn't repeated here. */}
+      <h1 className="text-2xl font-semibold tracking-tight">Browse listings</h1>
+      <p className="mt-1 text-sm text-slate-600">
+        Reporters stay anonymous. Private identifying details are never shown here.
+      </p>
 
       <form
         onSubmit={handleSearch}
         role="search"
-        // Two short filters per row even on phones, so the results start sooner.
-        className="mt-6 grid grid-cols-2 gap-3 rounded-lg border border-slate-200 bg-white p-4 lg:grid-cols-6"
+        // Two short filters per row on phones; one row of six from lg up.
+        className="mt-6 grid grid-cols-2 gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm lg:grid-cols-6"
       >
-        <label className="col-span-2 text-sm font-medium text-slate-700">
-          Keyword
-          <input
-            name="q"
-            type="search"
-            value={keyword}
-            onChange={(e) => setKeyword(e.target.value)}
-            maxLength={100}
-            placeholder="e.g. bottle"
-            className={select}
-          />
-        </label>
-        <label className="col-span-2 text-sm font-medium text-slate-700">
-          Location
-          <input
-            name="location"
-            type="search"
-            value={location}
-            onChange={(e) => setLocation(e.target.value)}
-            maxLength={120}
-            placeholder="e.g. library"
-            className={select}
-          />
-        </label>
-        <label className="text-sm font-medium text-slate-700">
-          Type
-          <select
-            value={searchParams.get('type') ?? ''}
-            onChange={(e) => setFilter('type', e.target.value)}
-            className={select}
+        <div className="col-span-2 flex items-end gap-2">
+          <label className="min-w-0 flex-1 text-sm font-medium text-slate-700">
+            Keyword
+            <input
+              name="q"
+              type="search"
+              value={keyword}
+              onChange={(e) => setKeyword(e.target.value)}
+              maxLength={100}
+              placeholder="e.g. bottle"
+              className={select}
+            />
+          </label>
+          <button
+            type="button"
+            aria-expanded={filtersOpen}
+            aria-controls={filtersId}
+            aria-label={activeFilters ? `Filters, ${activeFilters} active` : undefined}
+            onClick={() => setFiltersOpen((open) => !open)}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 lg:hidden"
           >
-            <option value="">Lost and found</option>
-            <option value="LOST">Lost</option>
-            <option value="FOUND">Found</option>
-          </select>
-        </label>
-        <label className="text-sm font-medium text-slate-700">
-          Category
-          <select
-            value={searchParams.get('category') ?? ''}
-            onChange={(e) => setFilter('category', e.target.value)}
-            className={select}
-          >
-            <option value="">All categories</option>
-            {(reference?.categories ?? []).map((category) => (
-              <option key={category} value={category}>
-                {category}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="text-sm font-medium text-slate-700">
-          Status
-          <select
-            value={searchParams.get('status') ?? 'OPEN'}
-            onChange={(e) => setFilter('status', e.target.value === 'OPEN' ? '' : e.target.value)}
-            className={select}
-          >
-            {BROWSE_STATUSES.map((status) => (
-              <option key={status} value={status}>
-                {STATUS_LABEL[status]}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="text-sm font-medium text-slate-700">
-          Sort
-          <select
-            value={searchParams.get('sort') ?? 'newest'}
-            onChange={(e) => setFilter('sort', e.target.value === 'newest' ? '' : e.target.value)}
-            className={select}
-          >
-            <option value="newest">Newest first</option>
-            <option value="oldest">Oldest first</option>
-          </select>
-        </label>
-        <label className="text-sm font-medium text-slate-700">
-          Lost or found from
-          <input
-            type="date"
-            value={from}
-            max={to || undefined}
-            onChange={(e) => setFilter('from', e.target.value)}
-            aria-invalid={dateRangeError ? true : undefined}
-            className={select}
-          />
-        </label>
-        <label className="text-sm font-medium text-slate-700">
-          Lost or found to
-          <input
-            type="date"
-            value={to}
-            min={from || undefined}
-            onChange={(e) => setFilter('to', e.target.value)}
-            aria-invalid={dateRangeError ? true : undefined}
-            className={select}
-          />
-        </label>
+            Filters
+            {activeFilters > 0 && (
+              <span
+                aria-hidden="true"
+                className="rounded-full bg-brand-600 px-1.5 text-xs font-semibold text-white"
+              >
+                {activeFilters}
+              </span>
+            )}
+          </button>
+        </div>
+        {/* display: contents keeps these in the form's grid; below lg they hide until "Filters" is pressed. */}
+        <div id={filtersId} className={`${filtersOpen ? 'contents' : 'hidden'} lg:contents`}>
+          <label className="col-span-2 text-sm font-medium text-slate-700">
+            Location
+            <input
+              name="location"
+              type="search"
+              value={location}
+              onChange={(e) => setLocation(e.target.value)}
+              maxLength={120}
+              placeholder="e.g. library"
+              className={select}
+            />
+          </label>
+          <label className="text-sm font-medium text-slate-700">
+            Type
+            <select
+              value={searchParams.get('type') ?? ''}
+              onChange={(e) => setFilter('type', e.target.value)}
+              className={select}
+            >
+              <option value="">Lost and found</option>
+              <option value="LOST">Lost</option>
+              <option value="FOUND">Found</option>
+            </select>
+          </label>
+          <label className="text-sm font-medium text-slate-700">
+            Category
+            <select
+              value={searchParams.get('category') ?? ''}
+              onChange={(e) => setFilter('category', e.target.value)}
+              className={select}
+            >
+              <option value="">All categories</option>
+              {(reference?.categories ?? []).map((category) => (
+                <option key={category} value={category}>
+                  {category}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="text-sm font-medium text-slate-700">
+            Status
+            <select
+              value={searchParams.get('status') ?? 'OPEN'}
+              onChange={(e) => setFilter('status', e.target.value === 'OPEN' ? '' : e.target.value)}
+              className={select}
+            >
+              {BROWSE_STATUSES.map((status) => (
+                <option key={status} value={status}>
+                  {STATUS_LABEL[status]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="text-sm font-medium text-slate-700">
+            Sort
+            <select
+              value={searchParams.get('sort') ?? 'newest'}
+              onChange={(e) => setFilter('sort', e.target.value === 'newest' ? '' : e.target.value)}
+              className={select}
+            >
+              <option value="newest">Newest first</option>
+              <option value="oldest">Oldest first</option>
+            </select>
+          </label>
+          <label className="text-sm font-medium text-slate-700">
+            Lost or found from
+            <input
+              type="date"
+              value={from}
+              max={to || undefined}
+              onChange={(e) => setFilter('from', e.target.value)}
+              aria-invalid={dateRangeError ? true : undefined}
+              className={select}
+            />
+          </label>
+          <label className="text-sm font-medium text-slate-700">
+            Lost or found to
+            <input
+              type="date"
+              value={to}
+              min={from || undefined}
+              onChange={(e) => setFilter('to', e.target.value)}
+              aria-invalid={dateRangeError ? true : undefined}
+              className={select}
+            />
+          </label>
+        </div>
         {dateRangeError && (
           <p role="alert" className="text-sm text-red-700 col-span-2 lg:col-span-6">
             {dateRangeError}
@@ -224,7 +245,7 @@ export default function BrowsePage() {
         <div className="flex flex-wrap items-end gap-2 col-span-2 lg:col-span-6">
           <button
             type="submit"
-            className="rounded-md bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700"
+            className="rounded-md bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700"
           >
             Search
           </button>
@@ -237,13 +258,18 @@ export default function BrowsePage() {
               Clear filters
             </button>
           )}
-          <span className="text-xs text-slate-500">
+          {/* <span className="text-xs text-slate-500">
             Results update as you type. Private identifying details are never searched.
-          </span>
+          </span> */}
         </div>
       </form>
 
-      <div className="mt-6" aria-live="polite">
+      {/* Kept at least this tall so the page can't shrink under the search box and scroll it away. */}
+      <div
+        className={`mt-6 min-h-[80vh] transition-opacity ${result.refreshing ? 'opacity-60' : ''}`}
+        aria-live="polite"
+        aria-busy={result.refreshing}
+      >
         {result.status === 'loading' && <Spinner label="Loading listings…" />}
         {result.status === 'error' && (
           <ErrorState
@@ -261,7 +287,7 @@ export default function BrowsePage() {
                 Lost something?{' '}
                 <Link
                   to="/listings/new?type=LOST"
-                  className="font-medium text-indigo-600 hover:underline"
+                  className="font-medium text-brand-600 hover:underline"
                 >
                   Report your lost item
                 </Link>

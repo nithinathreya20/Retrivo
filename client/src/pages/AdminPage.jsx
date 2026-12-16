@@ -1,6 +1,6 @@
 import { NavLink, Outlet } from 'react-router';
 import { useApiQuery } from '../lib/useApiQuery.js';
-import { useNotificationCounts, withNewCount } from '../lib/useNotifications.js';
+import { useNotificationCounts, withNewMark } from '../lib/useNotifications.js';
 import NewBadge from '../components/NewBadge.jsx';
 import { STATUS_LABEL } from '../lib/listings.js';
 import { CLAIM_STATUS_LABEL } from '../lib/claims.js';
@@ -10,10 +10,16 @@ function StatRow({ label, counts, labels }) {
   return (
     <div>
       <h2 className="text-sm font-medium text-slate-500">{label}</h2>
-      <dl className="mt-1 flex flex-wrap gap-2">
+      {/* Equal-width tiles that wrap evenly on any screen. */}
+      <dl className="mt-1 grid grid-cols-[repeat(auto-fill,minmax(7rem,1fr))] gap-2">
         {Object.entries(counts).map(([status, count]) => (
-          <div key={status} className="rounded-md border border-slate-200 bg-white px-3 py-2">
-            <dt className="text-xs text-slate-500">{labels[status] ?? status}</dt>
+          <div
+            key={status}
+            className="rounded-lg border border-slate-200 bg-white px-3 py-2 shadow-sm"
+          >
+            <dt className="truncate text-xs text-slate-500" title={labels[status] ?? status}>
+              {labels[status] ?? status}
+            </dt>
             <dd className="text-lg font-semibold">{count}</dd>
           </div>
         ))}
@@ -25,7 +31,7 @@ function StatRow({ label, counts, labels }) {
 const tabClass = ({ isActive }) =>
   `-mb-px inline-flex items-center border-b-2 px-4 py-2 text-sm font-medium ${
     isActive
-      ? 'border-indigo-600 text-indigo-700'
+      ? 'border-brand-600 text-brand-700'
       : 'border-transparent text-slate-600 hover:text-slate-900'
   }`;
 
@@ -47,7 +53,7 @@ export default function AdminPage() {
         are never shown to moderators.
       </p>
       {overview.status === 'ready' && (
-        <div className="mt-4 flex flex-wrap gap-6" aria-label="Overview">
+        <div className="mt-4 grid gap-4 lg:grid-cols-2" aria-label="Overview">
           <StatRow label="Listings" counts={overview.data.listings} labels={STATUS_LABEL} />
           <StatRow label="Claims" counts={overview.data.claims} labels={CLAIM_STATUS_LABEL} />
         </div>
@@ -59,7 +65,7 @@ export default function AdminPage() {
         <NavLink
           to="/admin/activity"
           className={tabClass}
-          aria-label={withNewCount('Activity', counts.admin)}
+          aria-label={withNewMark('Activity', counts.admin)}
         >
           Activity
           <NewBadge count={counts.admin} />

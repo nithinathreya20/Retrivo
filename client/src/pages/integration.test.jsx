@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { jsonResponse, meAs, mockApi, renderApp, users } from '../test/utils.jsx';
+import { jsonResponse, meAs, mockApi, renderApp, users, openAccountMenu } from '../test/utils.jsx';
 import { localDateString } from '../lib/listings.js';
 
 // Integration, edge-case and keyboard checks added in the QA pass (Phase 5).
@@ -248,6 +248,7 @@ describe('errors from the network and the server', () => {
       await screen.findByText('Retrivo is temporarily unavailable. Please try again in a moment.'),
     ).toBeInTheDocument();
     // A 503 is not a session problem: the user stays signed in.
+    await openAccountMenu();
     expect(screen.getByRole('button', { name: 'Log out' })).toBeInTheDocument();
   });
 

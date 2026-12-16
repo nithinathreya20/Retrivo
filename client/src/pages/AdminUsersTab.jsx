@@ -30,7 +30,9 @@ export default function AdminUsersTab() {
   const q = searchParams.get('q');
   const page = parsePage(searchParams.get('page'));
   const query = new URLSearchParams({ ...(q && { q }), ...(page && { page: String(page) }) });
-  const result = useApiQuery(`/admin/users${query.size ? `?${query}` : ''}`);
+  const result = useApiQuery(`/admin/users${query.size ? `?${query}` : ''}`, {
+    keepPrevious: true,
+  });
 
   // The row whose confirmation is open: { id, name, action: 'suspend' | 'reinstate' }.
   const [pending, setPending] = useState(null);
@@ -77,7 +79,7 @@ export default function AdminUsersTab() {
   }
 
   const input =
-    'mt-1 block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm shadow-sm focus:outline-none focus:ring-2 focus:ring-indigo-500';
+    'mt-1 block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm shadow-sm focus:outline-none focus:ring-2 focus:ring-brand-500';
 
   return (
     <>
@@ -102,13 +104,18 @@ export default function AdminUsersTab() {
         </label>
         <button
           type="submit"
-          className="rounded-md bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700"
+          className="rounded-md bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700"
         >
           Search
         </button>
       </form>
 
-      <div className="mt-6" aria-live="polite">
+      {/* Kept at least this tall so the page can't shrink under the search box and scroll it away. */}
+      <div
+        className={`mt-6 min-h-[80vh] transition-opacity ${result.refreshing ? 'opacity-60' : ''}`}
+        aria-live="polite"
+        aria-busy={result.refreshing}
+      >
         {notice && (
           <p role="status" className="mb-4 rounded-md bg-emerald-50 p-3 text-sm text-emerald-800">
             {notice}
@@ -170,7 +177,7 @@ export default function AdminUsersTab() {
                           pending.action === 'suspend' ? 'Suspend account' : 'Reinstate'
                         }
                         busyLabel={pending.action === 'suspend' ? 'Suspending…' : 'Reinstating…'}
-                        tone={pending.action === 'suspend' ? 'red' : 'indigo'}
+                        tone={pending.action === 'suspend' ? 'red' : 'brand'}
                         onConfirm={confirm}
                         onCancel={() => setPending(null)}
                       >

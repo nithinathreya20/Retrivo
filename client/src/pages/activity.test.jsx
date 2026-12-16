@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { jsonResponse, listingPage, meAs, mockApi, renderApp, users } from '../test/utils.jsx';
+import {
+  jsonResponse,
+  listingPage,
+  meAs,
+  mockApi,
+  renderApp,
+  users,
+  openAccountMenu,
+} from '../test/utils.jsx';
 import { describeActivity } from '../lib/activity.js';
 
 const ID = '65a000000000000000000001';
@@ -61,7 +69,8 @@ describe('My activity page (FR-41)', () => {
     const { router } = renderApp('/browse');
     const user = userEvent.setup();
 
-    await user.click(await screen.findByRole('link', { name: 'My activity' }));
+    await openAccountMenu();
+    await user.click(screen.getByRole('link', { name: 'My activity' }));
     expect(router.state.location.pathname).toBe('/me/activity');
     const items = await screen.findAllByRole('listitem');
     expect(items[0]).toHaveTextContent("Your claim on 'Black backpack' was approved");

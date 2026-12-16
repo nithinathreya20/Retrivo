@@ -1,13 +1,31 @@
 @import 'tailwindcss';
 
 /*
+ * Brand colours from the logo: 500 is the logo's bright blue, 900 its navy.
+ * Buttons use 600 (white text 5.5:1, WCAG AA); 500 is too light for white text (4.1:1).
+ */
+@theme {
+  --color-brand-50: #eef5ff;
+  --color-brand-100: #d9e9ff;
+  --color-brand-200: #b8d5ff;
+  --color-brand-300: #86b9ff;
+  --color-brand-400: #4a97fe;
+  --color-brand-500: #1079fd;
+  --color-brand-600: #0b63d9;
+  --color-brand-700: #0a4fae;
+  --color-brand-800: #0b3a80;
+  --color-brand-900: #061b4d;
+  --color-brand-950: #04122f;
+}
+
+/*
  * One visible keyboard focus style for every link and button (NFR-U2). Shown
  * only for keyboard focus (:focus-visible), not on mouse clicks. Inputs keep
  * their own ring: their focus:outline-none utility wins over this base rule.
  */
 @layer base {
   :focus-visible {
-    outline: 2px solid var(--color-indigo-600);
+    outline: 2px solid var(--color-brand-600);
     outline-offset: 2px;
   }
 }

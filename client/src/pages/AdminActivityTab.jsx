@@ -10,7 +10,9 @@ import ErrorState from '../components/ErrorState.jsx';
 export default function AdminActivityTab() {
   const [searchParams, setSearchParams] = useSearchParams();
   const page = parsePage(searchParams.get('page'));
-  const result = useApiQuery(`/admin/activity${page ? `?page=${page}` : ''}`);
+  const result = useApiQuery(`/admin/activity${page ? `?page=${page}` : ''}`, {
+    keepPrevious: true,
+  });
 
   if (result.status === 'ready' && result.data.page > result.data.totalPages && result.data.total) {
     const last = result.data.totalPages;
@@ -18,7 +20,11 @@ export default function AdminActivityTab() {
   }
 
   return (
-    <div aria-live="polite">
+    <div
+      className={`transition-opacity ${result.refreshing ? 'opacity-60' : ''}`}
+      aria-live="polite"
+      aria-busy={result.refreshing}
+    >
       {result.status === 'loading' && <Spinner label="Loading activity…" />}
       {result.status === 'error' && (
         <ErrorState message={result.error.message} onRetry={result.reload} />
@@ -42,7 +48,7 @@ export default function AdminActivityTab() {
                   {entry.listingId && (
                     <Link
                       to={`/admin/listings/${entry.listingId}`}
-                      className="font-medium text-indigo-700 hover:underline"
+                      className="font-medium text-brand-700 hover:underline"
                     >
                       {entry.listingTitle ?? 'a listing'}
                     </Link>

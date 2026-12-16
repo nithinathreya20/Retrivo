@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { api } from '../lib/api.js';
-import { jsonResponse, meAs, mockApi, renderApp, users } from '../test/utils.jsx';
+import { jsonResponse, meAs, mockApi, renderApp, users, openAccountMenu } from '../test/utils.jsx';
 
 describe('session restore on startup (FR-04)', () => {
   it('does not sign the user out when the server cannot be reached, and retries (AU-7)', async () => {
@@ -89,6 +89,7 @@ describe('protected routes (FR-60)', () => {
     renderApp('/admin');
 
     expect(await screen.findByRole('heading', { name: 'Not available' })).toBeInTheDocument();
+    await openAccountMenu();
     expect(screen.getByRole('button', { name: 'Log out' })).toBeInTheDocument();
   });
 
@@ -250,7 +251,8 @@ describe('logout and ended sessions (FR-65, R-8)', () => {
     const { router } = renderApp('/browse');
     const user = userEvent.setup();
 
-    await user.click(await screen.findByRole('button', { name: 'Log out' }));
+    await openAccountMenu();
+    await user.click(screen.getByRole('button', { name: 'Log out' }));
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/'));
     expect(screen.getByRole('heading', { name: 'Lost it? Found it?' })).toBeInTheDocument();
@@ -274,7 +276,8 @@ describe('logout and ended sessions (FR-65, R-8)', () => {
     const { router } = renderApp('/browse');
     const user = userEvent.setup();
 
-    await user.click(await screen.findByRole('button', { name: 'Log out' }));
+    await openAccountMenu();
+    await user.click(screen.getByRole('button', { name: 'Log out' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(/still logged in/);
     expect(router.state.location.pathname).toBe('/browse');
@@ -295,7 +298,8 @@ describe('logout and ended sessions (FR-65, R-8)', () => {
     const { router } = renderApp('/browse');
     const user = userEvent.setup();
 
-    await user.click(await screen.findByRole('button', { name: 'Log out' }));
+    await openAccountMenu();
+    await user.click(screen.getByRole('button', { name: 'Log out' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(/Logout failed/);
     expect(router.state.location.pathname).toBe('/browse');
@@ -310,7 +314,8 @@ describe('logout and ended sessions (FR-65, R-8)', () => {
     const { router } = renderApp('/browse');
     const user = userEvent.setup();
 
-    await user.click(await screen.findByRole('button', { name: 'Log out' }));
+    await openAccountMenu();
+    await user.click(screen.getByRole('button', { name: 'Log out' }));
     await waitFor(() => expect(router.state.location.pathname).toBe('/'));
   });
 

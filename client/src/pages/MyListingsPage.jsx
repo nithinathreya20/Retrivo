@@ -10,7 +10,9 @@ import ErrorState from '../components/ErrorState.jsx';
 export default function MyListingsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const page = parsePage(searchParams.get('page')); // invalid values ignored (IM-4)
-  const result = useApiQuery(`/listings/mine${page ? `?page=${page}` : ''}`);
+  const result = useApiQuery(`/listings/mine${page ? `?page=${page}` : ''}`, {
+    keepPrevious: true,
+  });
 
   // A bookmarked page that is now past the end goes to the last page (IM-3).
   if (result.status === 'ready' && result.data.page > result.data.totalPages && result.data.total) {
@@ -22,23 +24,20 @@ export default function MyListingsPage() {
     <section>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <h1 className="text-2xl font-semibold tracking-tight">My listings</h1>
-        <div className="flex flex-wrap gap-3">
-          <Link
-            to="/me/reviews"
-            className="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-          >
-            Claims to review
-          </Link>
-          <Link
-            to="/listings/new"
-            className="rounded-md bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700"
-          >
-            Report an item
-          </Link>
-        </div>
+        {/* "Report item" is in the header. */}
+        <Link
+          to="/me/reviews"
+          className="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+        >
+          Claims to review
+        </Link>
       </div>
 
-      <div className="mt-6" aria-live="polite">
+      <div
+        className={`mt-6 transition-opacity ${result.refreshing ? 'opacity-60' : ''}`}
+        aria-live="polite"
+        aria-busy={result.refreshing}
+      >
         {result.status === 'loading' && <Spinner label="Loading your listings…" />}
         {result.status === 'error' && (
           <ErrorState message={result.error.message} onRetry={result.reload} />
@@ -49,14 +48,14 @@ export default function MyListingsPage() {
             <p className="mt-2 text-sm text-slate-600">
               <Link
                 to="/listings/new?type=LOST"
-                className="font-medium text-indigo-600 hover:underline"
+                className="font-medium text-brand-600 hover:underline"
               >
                 Report a lost item
               </Link>{' '}
               or{' '}
               <Link
                 to="/listings/new?type=FOUND"
-                className="font-medium text-indigo-600 hover:underline"
+                className="font-medium text-brand-600 hover:underline"
               >
                 report a found item
               </Link>
